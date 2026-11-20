@@ -15,3 +15,12 @@ type AccountCreated struct {
 func (AccountCreated) EventName() string {
 	return "AccountCreated"
 }
+
+type AccountUpdated struct {
+	AccountID uuid.UUID
+	Name      string
+}
+
+func (AccountUpdated) EventName() string {
+	return "AccountUpdated"
+}

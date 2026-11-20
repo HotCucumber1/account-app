@@ -3,17 +3,25 @@ package integration_tests
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
+	eventamqp "github.com/distributed-programming-2026/go-sdk/pkg/event/amqp"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 
-	auditevents "audit/api/events"
+	domainevent "github.com/distributed-programming-2026/lib/event"
 )
+
+func newDiscardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
 
 type logBuffer struct {
 	mu     sync.Mutex
@@ -48,49 +56,64 @@ func (b *logBuffer) count(message, key, value string) int {
 	return count
 }
 
-func checkEcho(t *testing.T, id, body string) event.Envelope {
-	t.Helper()
-	client := testEnv.connector.TransactionalClient()
-	var stored string
-	err := client.GetContext(t.Context(), "test.echo", &stored, "SELECT body FROM echo WHERE id = ?", id)
-	require.NoError(t, err)
-	require.Equal(t, body, stored)
-
-	var rows []struct {
-		Payload []byte `db:"payload"`
-	}
-	err = client.SelectContext(t.Context(), "test.outbox", &rows, "SELECT payload FROM event_outbox")
-	require.NoError(t, err)
-	for _, row := range rows {
-		envelope, err := event.Unmarshal(row.Payload)
-		require.NoError(t, err)
-		var echo auditevents.Echo
-		err = envelope.UnmarshalPayload(&echo)
-		require.NoError(t, err)
-		if echo.ID == id {
-			require.Equal(t, body, echo.Body)
-			require.Equal(t, moduleID, envelope.Producer())
-			require.Equal(t, "Echo", envelope.Type())
-			require.NotEmpty(t, envelope.ID())
-			require.NotEmpty(t, envelope.CorrelationID())
-			return envelope
-		}
-	}
-	t.Fatal("echo was committed without an outbox event")
-	return event.Envelope{}
+type publisher struct {
+	connection amqp.Connection
+	dispatcher event.Dispatcher
 }
 
-func waitHandled(t *testing.T, envelope event.Envelope, count int) {
+func newPublisher(t *testing.T) *publisher {
+	t.Helper()
+	connection := amqp.NewConnection(moduleID, amqp.ConnectionConfig{
+		URL:            testEnv.conf.AMQP.URL,
+		ConnectTimeout: time.Second,
+	}, newDiscardLogger())
+	dispatcher, err := eventamqp.NewDispatcher(connection.Producer(domainevent.DomainExchange(), nil, nil))
+	require.NoError(t, err)
+	require.NoError(t, connection.Start())
+	t.Cleanup(func() {
+		require.NoError(t, connection.Stop())
+	})
+	return &publisher{
+		connection: connection,
+		dispatcher: dispatcher,
+	}
+}
+
+func (p *publisher) publish(t *testing.T, envelope event.Envelope) {
+	t.Helper()
+	require.NoError(t, p.dispatcher.Dispatch(t.Context(), envelope))
+}
+
+func waitAudited(t *testing.T, envelope event.Envelope) map[string]any {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		return testEnv.logs.count("event handling completed", "event_id", envelope.ID()) >= count
+		return testEnv.logs.count("event handling completed", "event_id", envelope.ID()) >= 1
 	}, 30*time.Second, 20*time.Millisecond)
 
-	var markers int
-	err := testEnv.connector.TransactionalClient().GetContext(t.Context(), "test.inbox", &markers,
-		"SELECT COUNT(*) FROM event_inbox WHERE consumer = ? AND event_id = ?",
-		testEnv.conf.AMQP.Queue, envelope.ID(),
-	)
-	require.NoError(t, err)
-	require.Equal(t, 1, markers)
+	client := testEnv.connector.TransactionalClient()
+	var rows []struct {
+		ID            string `db:"id"`
+		EventType     string `db:"event_type"`
+		Producer      string `db:"producer"`
+		CorrelationID string `db:"correlation_id"`
+		Payload       []byte `db:"payload"`
+	}
+	require.Eventually(t, func() bool {
+		err := client.SelectContext(t.Context(), "test.audit_event", &rows,
+			"SELECT id, event_type, producer, correlation_id, payload FROM audit_event WHERE id = ?",
+			envelope.ID(),
+		)
+		return err == nil && len(rows) == 1
+	}, 10*time.Second, 20*time.Millisecond)
+
+	row := rows[0]
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(row.Payload, &payload))
+	return map[string]any{
+		"id":             row.ID,
+		"event_type":     row.EventType,
+		"producer":       row.Producer,
+		"correlation_id": row.CorrelationID,
+		"payload":        payload,
+	}
 }

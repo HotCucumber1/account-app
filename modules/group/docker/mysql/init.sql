@@ -1,0 +1,3 @@
+CREATE DATABASE IF NOT EXISTS `group` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'group'@'%' IDENTIFIED BY 'group';
+GRANT ALL PRIVILEGES ON `group`.* TO 'group'@'%';

@@ -8,7 +8,10 @@ import (
 	"github.com/distributed-programming-2026/lib/event"
 
 	"access/internal/access/config"
+	eventhandler "access/internal/access/infra/handlers/events"
 )
+
+const groupAppID = "group"
 
 func newConnection(logger *slog.Logger, conf config.Env) amqp.Connection {
 	return amqp.NewConnection(appID, amqp.ConnectionConfig{
@@ -31,11 +34,14 @@ func eventQueue(conf config.Env) *amqp.QueueConfig {
 }
 
 func eventBinding(conf config.Env) *amqp.BindConfig {
+	types := eventhandler.GroupEventTypes()
+	keys := make([]string, 0, len(types))
+	for _, eventType := range types {
+		keys = append(keys, groupAppID+"."+eventType)
+	}
 	return &amqp.BindConfig{
 		QueueName:    conf.AMQP.Queue,
 		ExchangeName: event.DomainExchange().Name,
-		RoutingKeys: []string{
-			appID + ".Echo",
-		},
+		RoutingKeys:  keys,
 	}
 }

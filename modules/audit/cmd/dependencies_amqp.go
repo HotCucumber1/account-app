@@ -5,7 +5,7 @@ import (
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
 
-	"github.com/distributed-programming-2026/lib/event"
+	event "github.com/distributed-programming-2026/lib/event"
 
 	"audit/internal/audit/config"
 )
@@ -34,8 +34,6 @@ func eventBinding(conf config.Env) *amqp.BindConfig {
 	return &amqp.BindConfig{
 		QueueName:    conf.AMQP.Queue,
 		ExchangeName: event.DomainExchange().Name,
-		RoutingKeys: []string{
-			appID + ".Echo",
-		},
+		RoutingKeys:  []string{"#"},
 	}
 }

@@ -17,9 +17,13 @@ import (
 
 const (
 	headerAuthorization = "Authorization"
+	headerCookie        = "Cookie"
+	headerAccept        = "Accept"
 	headerAccountID     = "X-Account-ID"
 	headerSessionID     = "X-Session-ID"
 	bearerPrefix        = "bearer "
+	cookieAccessToken   = "access_token"
+	loginPath           = "/login"
 )
 
 func NewHandler(service *appservice.AuthService) api.InterceptorServer {
@@ -39,7 +43,12 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	}
 	token, ok := bearerToken(req.GetRequestHeaders().GetHeaders())
 	if !ok {
-		return unauthorized(), nil
+		// Браузерная навигация не отправляет Authorization: токен берём из куки,
+		// которую фронтенд выставляет при логине.
+		token, ok = cookieToken(req.GetRequestHeaders().GetHeaders())
+	}
+	if !ok {
+		return unauthenticated(req.GetRequestHeaders().GetHeaders()), nil
 	}
 	claims, err := h.service.AuthenticateRequest(ctx, token)
 	if errors.Is(err, app.ErrInvalidToken) || errors.Is(err, app.ErrSessionNotFound) {
@@ -72,6 +81,43 @@ func bearerToken(headers []*api.Header) (string, bool) {
 		return strings.TrimSpace(value[len(bearerPrefix):]), true
 	}
 	return "", false
+}
+
+func cookieToken(headers []*api.Header) (string, bool) {
+	for _, header := range headers {
+		if !strings.EqualFold(header.GetKey(), headerCookie) {
+			continue
+		}
+		for _, pair := range strings.Split(header.GetValue(), ";") {
+			name, value, found := strings.Cut(strings.TrimSpace(pair), "=")
+			if found && name == cookieAccessToken && strings.TrimSpace(value) != "" {
+				return strings.TrimSpace(value), true
+			}
+		}
+	}
+	return "", false
+}
+
+// unauthenticated отвечает 302 на /login для браузерных навигаций (Accept: text/html),
+// чтобы пользователь попадал на форму входа, и 401 JSON для API-запросов.
+func unauthenticated(headers []*api.Header) *api.InterceptResponse {
+	for _, header := range headers {
+		if strings.EqualFold(header.GetKey(), headerAccept) && strings.Contains(header.GetValue(), "text/html") {
+			return redirect(loginPath)
+		}
+	}
+	return unauthorized()
+}
+
+func redirect(location string) *api.InterceptResponse {
+	return &api.InterceptResponse{Result: &api.InterceptResponse_ImmediateResponse{
+		ImmediateResponse: &api.ImmediateResponse{
+			StatusCode: http.StatusFound,
+			Headers: []*api.Header{
+				{Key: "Location", Value: location},
+			},
+		},
+	}}
 }
 
 func unauthorized() *api.InterceptResponse {

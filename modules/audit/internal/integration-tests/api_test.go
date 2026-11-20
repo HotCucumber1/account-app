@@ -1,83 +1,57 @@
 package integration_tests
 
 import (
-	"context"
-	"io"
-	"log/slog"
-	"net/http"
-	"strings"
+	"encoding/base64"
 	"testing"
 	"time"
 
-	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
-	eventamqp "github.com/distributed-programming-2026/go-sdk/pkg/event/amqp"
+	"github.com/distributed-programming-2026/go-sdk/pkg/event"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-
-	domainevent "github.com/distributed-programming-2026/lib/event"
-
-	internalapi "audit/api/server/internalapi"
-	publicapi "audit/api/server/publicapi"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-func TestHTTPAndGRPCDelivery(t *testing.T) {
-	client, err := publicapi.NewClientWithResponses("http://" + testEnv.conf.HTTP.Address)
+func TestAnyEventIsAudited(t *testing.T) {
+	p := newPublisher(t)
+
+	payload := &wrapperspb.StringValue{Value: "integration-test"}
+	messageSent, err := event.New(t.Context(), "notification", "MessageSent", payload)
 	require.NoError(t, err)
+	p.publish(t, messageSent)
 
-	response, err := client.EchoWithResponse(t.Context(), publicapi.EchoJSONRequestBody{
-		Body: "HTTP привет",
-	})
+	record := waitAudited(t, messageSent)
+	require.Equal(t, messageSent.ID(), record["id"])
+	require.Equal(t, "MessageSent", record["event_type"])
+	require.Equal(t, "notification", record["producer"])
+	require.Equal(t, messageSent.CorrelationID(), record["correlation_id"])
+	raw, err := proto.Marshal(payload)
 	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, response.StatusCode())
-	require.NotNil(t, response.JSON200)
-	envelope := checkEcho(t, response.JSON200.OperationID, "HTTP привет")
-	waitHandled(t, envelope, 1)
-
-	connection, err := grpc.NewClient(testEnv.conf.GRPC.Address, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	require.NoError(t, err)
-	defer connection.Close()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	grpcResponse, err := internalapi.NewAuditServiceClient(connection).Echo(ctx, &internalapi.EchoRequest{
-		Body: "gRPC echo",
-	}, grpc.WaitForReady(true))
-	require.NoError(t, err)
-	waitHandled(t, checkEcho(t, grpcResponse.OperationID, "gRPC echo"), 1)
-
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	duplicateConnection := amqp.NewConnection(moduleID, amqp.ConnectionConfig{
-		URL:            testEnv.conf.AMQP.URL,
-		ConnectTimeout: time.Second,
-	}, logger)
-	defer func() {
-		require.NoError(t, duplicateConnection.Stop())
-	}()
-
-	dispatcher, err := eventamqp.NewDispatcher(duplicateConnection.Producer(domainevent.DomainExchange(), nil, nil))
-	require.NoError(t, err)
-	require.NoError(t, duplicateConnection.Start())
-	require.NoError(t, dispatcher.Dispatch(t.Context(), envelope))
-	waitHandled(t, envelope, 2)
-	require.Equal(t, 1, testEnv.logs.count("echo received", "echo_id", response.JSON200.OperationID))
+	stored := record["payload"].(map[string]any)
+	require.Equal(t, "type.googleapis.com/google.protobuf.StringValue", stored["type_url"])
+	require.Equal(t, base64.StdEncoding.EncodeToString(raw), stored["value"])
 }
 
-func TestInvalidHTTPRequests(t *testing.T) {
-	client := &http.Client{
-		Timeout: time.Second,
-	}
-	for _, body := range []string{`{}`, `{"body":42}`, `null`, `{"body":`} {
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-			"http://"+testEnv.conf.HTTP.Address+"/api/public/v1/echo", strings.NewReader(body),
-		)
-		require.NoError(t, err)
-		request.Header.Set("Content-Type", "application/json")
+func TestDuplicateDeliveryIsNotStoredTwice(t *testing.T) {
+	p := newPublisher(t)
 
-		response, err := client.Do(request)
-		require.NoError(t, err)
-		require.NoError(t, response.Body.Close())
-		require.Equal(t, http.StatusBadRequest, response.StatusCode)
-	}
+	roleGranted, err := event.New(t.Context(), "access", "RoleGranted", &wrapperspb.StringValue{Value: "integration-test"})
+	require.NoError(t, err)
+	p.publish(t, roleGranted)
+	waitAudited(t, roleGranted)
+
+	p.publish(t, roleGranted)
+	// Ждём второй приём того же события (logging-мидлварь логирует каждую
+	// доставку, в том числе подавленную inbox'ом), затем проверяем,
+	// что запись всё ещё одна.
+	require.Eventually(t, func() bool {
+		return testEnv.logs.count("event handling completed", "event_id", roleGranted.ID()) >= 2
+	}, 30*time.Second, 20*time.Millisecond)
+
+	client := testEnv.connector.TransactionalClient()
+	var count int
+	err = client.GetContext(t.Context(), "test.audit_event.count", &count,
+		"SELECT COUNT(*) FROM audit_event WHERE id = ?", roleGranted.ID(),
+	)
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
 }

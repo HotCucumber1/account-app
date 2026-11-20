@@ -17,7 +17,6 @@ import (
 )
 
 func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connection amqp.Connection) (event.Dispatcher, *outbox.Relay, error) {
-	// Declare the durable queue before publishing, even if the consumer is offline.
 	producer := connection.Producer(domainevent.DomainExchange(), eventQueue(conf), eventBinding(conf))
 	transport, err := eventamqp.NewDispatcher(producer)
 	if err != nil {
@@ -35,8 +34,8 @@ func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connectio
 	)
 }
 
-func newMessageHandler(logger *slog.Logger, conf config.Env, db *database) (amqp.Handler, error) {
-	handler, _, err := inbox.Decorate(eventhandler.NewHandler(logger), db.unit, inbox.Config{
+func newMessageHandler(logger *slog.Logger, conf config.Env, db *database, s *services) (amqp.Handler, error) {
+	handler, _, err := inbox.Decorate(eventhandler.NewHandler(s.moduleShare), db.unit, inbox.Config{
 		Consumer: conf.AMQP.Queue,
 	})
 	if err != nil {

@@ -78,6 +78,10 @@ func (s *AccountService) Update(ctx context.Context, id uuid.UUID, name string) 
 	if err != nil {
 		return model.Account{}, err
 	}
+	err = s.dispatcher.Dispatch(ctx, model.AccountUpdated{AccountID: account.ID(), Name: account.Name()})
+	if err != nil {
+		return model.Account{}, err
+	}
 	return account, nil
 }
 

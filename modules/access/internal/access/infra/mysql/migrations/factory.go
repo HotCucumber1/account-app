@@ -16,5 +16,8 @@ func Database(client mysql.ClientContext) []migrator.Migration {
 type mysqlMigration func(client mysql.ClientContext) migrator.Migration
 
 var migrations = []mysqlMigration{
-	Version1791225168,
+	Version1793990101,
+	Version1793990102,
+	Version1793990103,
+	Version1793990104,
 }

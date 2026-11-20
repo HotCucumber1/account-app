@@ -91,7 +91,11 @@ func TestRenameAccount(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "John Smith", renamed.Name())
 	require.Equal(t, "john@example.com", renamed.Email())
-	require.Len(t, dispatcher.events, 1)
+	require.Len(t, dispatcher.events, 2)
+	require.Equal(t, model.AccountUpdated{
+		AccountID: account.ID(),
+		Name:      "John Smith",
+	}, dispatcher.events[1])
 
 	for _, name := range []string{"", "   ", strings.Repeat("я", maxNameLength+1)} {
 		// Act

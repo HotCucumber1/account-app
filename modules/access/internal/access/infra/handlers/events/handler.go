@@ -2,33 +2,63 @@ package events
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
-
-	accessevents "access/api/events"
+	"uuid"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
+	"github.com/pkg/errors"
+
+	appservice "access/internal/access/app/service"
+	groupevents "group/api/events"
 )
 
-type handler struct {
-	logger *slog.Logger
+const (
+	moduleShareGroupCreated = "ModuleShareGroupCreated"
+	groupDeleted            = "GroupDeleted"
+)
+
+func GroupEventTypes() []string {
+	return []string{moduleShareGroupCreated, groupDeleted}
 }
 
-func NewHandler(logger *slog.Logger) event.Handler {
+type handler struct {
+	moduleShare *appservice.ModuleShareService
+}
+
+func NewHandler(moduleShare *appservice.ModuleShareService) event.Handler {
 	return &handler{
-		logger: logger,
+		moduleShare: moduleShare,
 	}
 }
 
 func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
-	if envelope.Type() != "Echo" {
-		return fmt.Errorf("unsupported event type %q", envelope.Type())
+	switch envelope.Type() {
+	case moduleShareGroupCreated:
+		var message groupevents.ModuleShareGroupCreated
+		err := envelope.UnmarshalPayload(&message)
+		if err != nil {
+			return err
+		}
+		groupID, err := uuid.Parse(message.GroupID)
+		if err != nil {
+			return errors.WithStack(err)
+		}
+		roleID, err := uuid.Parse(message.RoleID)
+		if err != nil {
+			return errors.WithStack(err)
+		}
+		return h.moduleShare.GrantToGroup(ctx, groupID, roleID)
+	case groupDeleted:
+		var message groupevents.GroupDeleted
+		err := envelope.UnmarshalPayload(&message)
+		if err != nil {
+			return err
+		}
+		groupID, err := uuid.Parse(message.GroupID)
+		if err != nil {
+			return errors.WithStack(err)
+		}
+		return h.moduleShare.RevokeGroup(ctx, groupID)
+	default:
+		return errors.Errorf("unsupported event type %q", envelope.Type())
 	}
-	var echo accessevents.Echo
-	err := envelope.UnmarshalPayload(&echo)
-	if err != nil {
-		return err
-	}
-	h.logger.InfoContext(ctx, "echo received", slog.String("echo_id", echo.ID), slog.String("body", echo.Body))
-	return nil
 }

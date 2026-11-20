@@ -1,0 +1,43 @@
+package main
+
+import (
+	"log/slog"
+
+	grpcserver "google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
+
+	"github.com/distributed-programming-2026/lib/common/grpcx"
+	"github.com/distributed-programming-2026/lib/runtime/grpc"
+	"github.com/distributed-programming-2026/lib/runtime/http"
+
+	internalapi "group/api/server/internalapi"
+	"group/internal/group/config"
+	internalhandler "group/internal/group/infra/handlers/internalapi"
+	publichandler "group/internal/group/infra/handlers/public"
+)
+
+func newHTTPServer(logger *slog.Logger, conf config.Env, s *services) (*http.Server, error) {
+	register, err := publichandler.Register(publichandler.NewHandler(s.service, s.queryService), logger)
+	if err != nil {
+		return nil, err
+	}
+
+	return http.NewServer(http.Config{
+		Address:      conf.HTTP.Address,
+		GraceTimeout: conf.App.GraceTimeout,
+	}, register)
+}
+
+func newGRPCServer(logger *slog.Logger, conf config.Env, s *services) (*grpc.Server, error) {
+	return grpc.NewServer(grpc.Config{
+		Address:      conf.GRPC.Address,
+		GraceTimeout: conf.App.GraceTimeout,
+		Options: []grpcserver.ServerOption{
+			grpcserver.UnaryInterceptor(grpcx.ErrorInterceptor(logger, internalhandler.ErrorCodes()...)),
+		},
+	}, func(server *grpcserver.Server) error {
+		internalapi.RegisterGroupServiceServer(server, internalhandler.NewHandler(s.queryService))
+		reflection.Register(server)
+		return nil
+	})
+}

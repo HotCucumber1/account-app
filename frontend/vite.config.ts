@@ -10,6 +10,10 @@ const proxy = {
 
 export default defineConfig({
     plugins: [react()],
+    build: {
+        // Отдельный вход: корневой index.html занят консолью без сборки.
+        rollupOptions: {input: 'product.html'},
+    },
     server: {port: 5173, proxy},
     preview: {port: 4173, proxy},
 })

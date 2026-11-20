@@ -1,5 +1,4 @@
 import {FormEvent, useState} from 'react'
-import {Link} from 'react-router-dom'
 import {api} from '../api'
 import {useAuth} from '../auth'
 
@@ -79,9 +78,10 @@ export function CabinetPage() {
                     {saved && <p className="success">Данные сохранены.</p>}
                     <div className="row">
                         <button onClick={startEditing}>Редактировать</button>
-                        <Link className="button" to="/product">
+                        {/* Полная загрузка: право на /product проверяет gateway, а не фронтенд. */}
+                        <a className="button" href="/product">
                             Перейти в продукт
-                        </Link>
+                        </a>
                     </div>
                 </>
             )}

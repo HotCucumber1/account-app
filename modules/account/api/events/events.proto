@@ -8,3 +8,9 @@ message AccountCreated {
   string Email = 2;
   string Name = 3;
 }
+
+// Пользователь изменил профиль.
+message AccountUpdated {
+  string AccountID = 1;
+  string Name = 2;
+}

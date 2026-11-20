@@ -5,6 +5,7 @@ use (
 	./modules/account
 	./modules/audit
 	./modules/auth
+	./modules/group
 	./modules/notification
 	./modules/session
 	./modules/storage

@@ -6,16 +6,16 @@ import (
 	"log/slog"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/mysql"
-	"github.com/distributed-programming-2026/go-sdk/pkg/uow"
 	mysqldriver "github.com/go-sql-driver/mysql"
 
+	"github.com/distributed-programming-2026/lib/common/uowx"
+
 	"audit/internal/audit/config"
-	echomysql "audit/internal/audit/infra/mysql"
 )
 
 type database struct {
 	connector mysql.Connector
-	unit      uow.UnitOfWorkWithRepositoryProvider[*echomysql.RepositoryProvider]
+	unit      uowx.Unit
 }
 
 func openDatabase(ctx context.Context, logger *slog.Logger, conf config.Env) (_ *database, err error) {
@@ -54,9 +54,8 @@ func openDatabase(ctx context.Context, logger *slog.Logger, conf config.Env) (_ 
 		return nil, err
 	}
 
-	unit := uow.NewUnitOfWork(mysql.NewConnectionPool(client), echomysql.NewRepositoryProvider)
 	return &database{
 		connector: connector,
-		unit:      unit,
+		unit:      uowx.NewUnit(mysql.NewConnectionPool(client)),
 	}, nil
 }

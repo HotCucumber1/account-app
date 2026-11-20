@@ -1,0 +1,7 @@
+kind: gateway/service/v1
+name: frontend
+weight: 100
+routes:
+  - pattern: '^/(index\.html|app\.js|styles\.css)?$'
+    target: frontend:80
+    allowedMethods: [ GET ]

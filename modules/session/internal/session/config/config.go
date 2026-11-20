@@ -55,7 +55,7 @@ type Relay struct {
 }
 
 type Policy struct {
-	TTL time.Duration `envconfig:"ttl" default:"1m"`
+	TTL time.Duration `envconfig:"ttl" default:"100m"`
 }
 
 func (c Env) Validate() error {

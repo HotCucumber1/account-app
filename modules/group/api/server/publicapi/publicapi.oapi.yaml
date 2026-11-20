@@ -1,0 +1,188 @@
+openapi: 3.0.0
+info:
+  version: 1.0.0
+  title: Group service public API
+  description: Group management API.
+  x-api-identifier: grouppublicapi
+paths:
+  /api/public/v1/groups:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: ListGroups
+      responses:
+        "200":
+          description: Groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Group"
+    post:
+      operationId: CreateGroup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/Group"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/public/v1/groups/{groupID}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/GroupID"
+    get:
+      operationId: GetGroup
+      responses:
+        "200":
+          $ref: "#/components/responses/GroupDetails"
+        "404":
+          description: Group not found
+    delete:
+      operationId: DeleteGroup
+      responses:
+        "204":
+          description: Group deleted
+        "404":
+          description: Group not found
+
+  /api/public/v1/groups/{groupID}/members:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/GroupID"
+    post:
+      operationId: AddGroupMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberCreate"
+      responses:
+        "204":
+          description: Member added
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/public/v1/groups/{groupID}/members/{memberID}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/GroupID"
+      - name: memberID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: RemoveGroupMember
+      responses:
+        "204":
+          description: Member removed
+        "404":
+          description: Group or member not found
+
+components:
+  parameters:
+    AccountID:
+      name: X-Account-ID
+      in: header
+      required: true
+      description: Authenticated account, set by the API gateway
+      schema:
+        type: string
+        format: uuid
+    GroupID:
+      name: groupID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - message
+    Group:
+      description: Group
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Group"
+    GroupDetails:
+      description: Group with members
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/GroupDetails"
+
+  schemas:
+    Group:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - createdAt
+
+    GroupDetails:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          properties:
+            memberIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+          required:
+            - memberIds
+
+    GroupCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+      required:
+        - name
+
+    MemberCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+          format: uuid
+      required:
+        - accountId

@@ -1,0 +1,139 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"uuid"
+
+	"github.com/pkg/errors"
+
+	"access/internal/access/domain"
+	"access/internal/access/domain/model"
+	"access/internal/access/domain/repo"
+)
+
+const maxNameLength = 255
+
+type EventDispatcher interface {
+	Dispatch(ctx context.Context, event model.Event) error
+}
+
+type AccessService struct {
+	rolesRepo       repo.RoleRepository
+	permissionsRepo repo.PermissionRepository
+	assignmentsRepo repo.AssignmentRepository
+	dispatcher      EventDispatcher
+}
+
+func NewAccessService(
+	roles repo.RoleRepository,
+	permissions repo.PermissionRepository,
+	assignments repo.AssignmentRepository,
+	dispatcher EventDispatcher,
+) *AccessService {
+	return &AccessService{
+		rolesRepo:       roles,
+		permissionsRepo: permissions,
+		assignmentsRepo: assignments,
+		dispatcher:      dispatcher,
+	}
+}
+
+func (s *AccessService) CreateRole(ctx context.Context, name, description string) (model.Role, error) {
+	name = strings.TrimSpace(name)
+	description = strings.TrimSpace(description)
+	if !validName(name) || len(description) > maxNameLength {
+		return model.Role{}, errors.WithStack(domain.ErrInvalidRole)
+	}
+	exists, err := s.rolesRepo.ExistsByName(ctx, name)
+	if err != nil {
+		return model.Role{}, err
+	}
+	if exists {
+		return model.Role{}, errors.WithStack(domain.ErrRoleAlreadyExists)
+	}
+	role := model.NewRole(s.rolesRepo.NextID(), name, description)
+	return role, s.rolesRepo.Store(ctx, role)
+}
+
+func (s *AccessService) CreatePermission(ctx context.Context, resource, action string) (model.Permission, error) {
+	resource = strings.TrimSpace(resource)
+	action = strings.TrimSpace(action)
+	if !validName(resource) || !validName(action) {
+		return model.Permission{}, errors.WithStack(domain.ErrInvalidPermission)
+	}
+	exists, err := s.permissionsRepo.Exists(ctx, resource, action)
+	if err != nil {
+		return model.Permission{}, err
+	}
+	if exists {
+		return model.Permission{}, errors.WithStack(domain.ErrPermissionAlreadyExists)
+	}
+	permission := model.NewPermission(s.permissionsRepo.NextID(), resource, action)
+	err = s.permissionsRepo.Store(ctx, permission)
+	return permission, err
+}
+
+func (s *AccessService) AttachPermission(ctx context.Context, roleID, permissionID uuid.UUID) error {
+	_, err := s.rolesRepo.FindByID(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	_, err = s.permissionsRepo.FindByID(ctx, permissionID)
+	if err != nil {
+		return err
+	}
+	return s.rolesRepo.AttachPermission(ctx, roleID, permissionID)
+}
+
+func (s *AccessService) DetachPermission(ctx context.Context, roleID, permissionID uuid.UUID) error {
+	detached, err := s.rolesRepo.DetachPermission(ctx, roleID, permissionID)
+	if err != nil {
+		return err
+	}
+	if !detached {
+		return errors.WithStack(domain.ErrPermissionNotFound)
+	}
+	return nil
+}
+
+func (s *AccessService) Grant(ctx context.Context, subject model.Subject, roleID uuid.UUID) error {
+	_, err := s.rolesRepo.FindByID(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	added, err := s.assignmentsRepo.Add(ctx, subject, roleID)
+	if err != nil || !added {
+		return err
+	}
+	return s.dispatcher.Dispatch(ctx, model.RoleGranted{Subject: subject, RoleID: roleID})
+}
+
+func (s *AccessService) Revoke(ctx context.Context, subject model.Subject, roleID uuid.UUID) error {
+	removed, err := s.assignmentsRepo.Remove(ctx, subject, roleID)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return errors.WithStack(domain.ErrAssignmentNotFound)
+	}
+	return s.dispatcher.Dispatch(ctx, model.RoleRevoked{Subject: subject, RoleID: roleID})
+}
+
+func (s *AccessService) RevokeAll(ctx context.Context, subject model.Subject) error {
+	roleIDs, err := s.assignmentsRepo.RoleIDs(ctx, subject)
+	if err != nil {
+		return err
+	}
+	for _, roleID := range roleIDs {
+		err = s.Revoke(ctx, subject, roleID)
+		if err != nil && !errors.Is(err, domain.ErrAssignmentNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+func validName(value string) bool {
+	return value != "" && len(value) <= maxNameLength
+}

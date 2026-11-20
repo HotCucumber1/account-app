@@ -2,6 +2,21 @@ import {createContext, ReactNode, useCallback, useContext, useEffect, useMemo, u
 import {Account, api, ApiError} from './api'
 
 const tokenKey = 'accessToken'
+const cookieKey = 'access_token'
+
+// Токен дублируется в куке: браузер отправляет её при навигации по URL,
+// и gateway может проверить доступ до отдачи страницы.
+function writeCookie(token: string | null) {
+    try {
+        if (token) {
+            document.cookie = `${cookieKey}=${encodeURIComponent(token)}; path=/; SameSite=Lax`
+        } else {
+            document.cookie = `${cookieKey}=; path=/; Max-Age=0`
+        }
+    } catch {
+        // document.cookie недоступен, доступ по URL проверяться не будет.
+    }
+}
 
 type AuthState = {
     token: string | null
@@ -44,6 +59,7 @@ export function AuthProvider({children}: { children: ReactNode }) {
 
     const reset = useCallback(() => {
         writeToken(null)
+        writeCookie(null)
         setToken(null)
         setAccount(null)
     }, [])
@@ -89,6 +105,7 @@ export function AuthProvider({children}: { children: ReactNode }) {
     const login = useCallback(async (email: string, password: string) => {
         const tokens = await api.login(email, password)
         writeToken(tokens.accessToken)
+        writeCookie(tokens.accessToken)
         setToken(tokens.accessToken)
     }, [])
 

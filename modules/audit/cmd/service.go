@@ -5,12 +5,14 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
 	"github.com/urfave/cli/v3"
-	"golang.org/x/sync/errgroup"
 
-	"audit/internal/audit/app"
+	"github.com/distributed-programming-2026/lib/runtime/http"
+
+	domainevent "github.com/distributed-programming-2026/lib/event"
+
 	"audit/internal/audit/config"
-	eventinfra "audit/internal/audit/infra/event"
 )
 
 func (a *application) serviceCmd() *cli.Command {
@@ -22,6 +24,10 @@ func (a *application) serviceCmd() *cli.Command {
 	}
 }
 
+// service - единственный режим работы audit: модуль автономно потребляет
+// события других сервисов из RabbitMQ и записывает их в свою БД. Прямых
+// вызовов в audit нет: публичного и внутреннего API у модуля нет, наружу
+// торчит только health-эндпоинт.
 func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err error) {
 	db, err := openDatabase(ctx, logger, conf)
 	if err != nil {
@@ -31,42 +37,48 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		err = errors.Join(err, db.connector.Close())
 	}()
 
+	handler, err := newMessageHandler(logger, conf, db)
+	if err != nil {
+		return err
+	}
+
+	consumerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	connection := newConnection(logger, conf)
 	defer func() {
 		err = errors.Join(err, connection.Stop())
 	}()
 
-	dispatcher, relay, err := newDispatcher(logger, conf, db, connection)
-	if err != nil {
-		return err
-	}
+	consumer := connection.Consumer(
+		consumerCtx,
+		handler,
+		domainevent.DomainExchange(),
+		eventQueue(conf),
+		eventBinding(conf),
+		&amqp.QoSConfig{
+			PrefetchCount: conf.AMQP.PrefetchCount,
+		},
+	)
+	defer func() {
+		cancel()
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), conf.App.GraceTimeout)
+		defer closeCancel()
+
+		err = errors.Join(err, consumer.Close(closeCtx))
+	}()
 
 	err = connection.Start()
 	if err != nil {
 		return err
 	}
 
-	dispatcherFactory := eventinfra.NewDispatcherFactory(appID, dispatcher)
-	svc := app.NewService(db.unit, dispatcherFactory)
-	httpServer, err := newHTTPServer(logger, conf, svc)
+	server, err := http.NewServer(http.Config{
+		Address:      conf.HTTP.Address,
+		GraceTimeout: conf.App.GraceTimeout,
+	})
 	if err != nil {
 		return err
 	}
-
-	grpcServer, err := newGRPCServer(logger, conf, svc)
-	if err != nil {
-		return err
-	}
-
-	errGroup, egCtx := errgroup.WithContext(ctx)
-	errGroup.Go(func() error {
-		return httpServer.Serve(egCtx)
-	})
-	errGroup.Go(func() error {
-		return grpcServer.Serve(egCtx)
-	})
-	errGroup.Go(func() error {
-		return runRelay(egCtx, logger, relay, conf.Relay)
-	})
-	return errGroup.Wait()
+	return server.Serve(ctx)
 }

@@ -52,7 +52,7 @@ done
 run = "go mod tidy"
 
 [tasks.build]
-depends = ["generate"]
+depends = ["generate", "//modules/group:grpc-generate"]
 env = { GOOS = "linux", CGO_ENABLED = "0" }
 run = "go build -v -trimpath -o dist/access ./cmd"
 
@@ -69,8 +69,10 @@ printf '%s\n' "$packages" | awk '!/\/internal\/integration-tests($|\/)/' | xargs
 run = "golangci-lint run"
 
 [tasks.integration-tests]
-depends = ["build"]
+depends = ["build", "//modules/group:build", "//modules/account:build"]
 run = [
     "docker build --tag distributed-programming-access:integration .",
+    "docker build --tag distributed-programming-group:integration ../group",
+    "docker build --tag distributed-programming-account:integration ../account",
     "go test -v -count=1 ./internal/integration-tests",
 ]

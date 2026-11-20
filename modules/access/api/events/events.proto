@@ -3,7 +3,60 @@ package accessEvents;
 
 option go_package = "/.;accessevents";
 
-message Echo {
-  string ID = 1;
-  string Body = 2;
+// ActorID во всех событиях: аккаунт, выполнивший действие (X-Account-ID из gateway);
+// пустая строка - системное действие (например, реакция на событие другого модуля).
+
+message RoleGranted {
+  string SubjectType = 1;
+  string SubjectID = 2;
+  string RoleID = 3;
+  string ActorID = 4;
+}
+
+message RoleRevoked {
+  string SubjectType = 1;
+  string SubjectID = 2;
+  string RoleID = 3;
+  string ActorID = 4;
+}
+
+message RoleCreated {
+  string RoleID = 1;
+  string Name = 2;
+  string ActorID = 3;
+}
+
+message PermissionCreated {
+  string PermissionID = 1;
+  string Resource = 2;
+  string Action = 3;
+  string ActorID = 4;
+}
+
+message PermissionAttached {
+  string RoleID = 1;
+  string PermissionID = 2;
+  string ActorID = 3;
+}
+
+message PermissionDetached {
+  string RoleID = 1;
+  string PermissionID = 2;
+  string ActorID = 3;
+}
+
+// Хореография шаринга модуля группе: group реагирует созданием группы с участниками.
+message ModuleShareRequested {
+  string GroupID = 1;
+  string GroupName = 2;
+  repeated string AccountIDs = 3;
+  string RoleID = 4;
+  string ActorID = 5;
+}
+
+// Роль выдать не удалось: group компенсирует, удаляя созданную группу.
+message ModuleShareFailed {
+  string GroupID = 1;
+  string RoleID = 2;
+  string Reason = 3;
 }

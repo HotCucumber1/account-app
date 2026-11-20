@@ -87,7 +87,7 @@ func (c *RegistrationCoordinator) Register(ctx context.Context, input app.Regist
 	if !decided {
 		return uuid.Nil(), pkgerrors.WithStack(app.ErrRegistrationAborted)
 	}
-	_ = c.finish(ctx, request.TransactionID, model.RegistrationCommitting, model.RegistrationCommitting)
+	_ = c.finish(ctx, request.TransactionID, model.RegistrationCommitting, model.RegistrationCommitting) // убрать
 	return request.AccountID, nil
 }
 

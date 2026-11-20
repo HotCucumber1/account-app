@@ -10,13 +10,4 @@ if [ -z "${DOCKER_HOST:-}" ] && command -v docker >/dev/null 2>&1; then
 	fi
 fi
 
-# For VM-backed Docker contexts (Lima, Colima, Docker Desktop), Ryuk must mount
-# the socket path as it exists inside the VM, not the macOS host path.
-case "${DOCKER_HOST:-}" in
-	unix://*/.lima/*|unix://*/.colima/*|unix://*/.docker/run/*)
-		: "${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:=/var/run/docker.sock}"
-		export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE
-		;;
-esac
-
 unset docker_context_host

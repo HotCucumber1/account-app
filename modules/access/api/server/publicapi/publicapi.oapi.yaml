@@ -2,37 +2,308 @@ openapi: 3.0.0
 info:
   version: 1.0.0
   title: Access service public API
+  description: Управление ролями, правами и назначениями. Доступ ограничен на gateway permission access.admin.
   x-api-identifier: accesspublicapi
 paths:
-  /api/public/v1/echo:
+  /api/public/v1/roles:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: ListRoles
+      responses:
+        "200":
+          description: Roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Role"
     post:
-      operationId: echo
+      operationId: CreateRole
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/echoRequest"
+              $ref: "#/components/schemas/RoleCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/Role"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/public/v1/roles/{roleID}/permissions/{permissionID}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/RoleID"
+      - name: permissionID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: AttachPermission
+      responses:
+        "204":
+          description: Permission attached to the role
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: DetachPermission
+      responses:
+        "204":
+          description: Permission detached from the role
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/public/v1/permissions:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: ListPermissions
       responses:
         "200":
-          description: OK
+          description: Permissions
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/echoResponseData"
+                type: array
+                items:
+                  $ref: "#/components/schemas/Permission"
+    post:
+      operationId: CreatePermission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionCreate"
+      responses:
+        "201":
+          description: Permission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Permission"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/public/v1/subjects/{subjectType}/{subjectID}/roles:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/SubjectType"
+      - $ref: "#/components/parameters/SubjectID"
+    get:
+      operationId: ListSubjectRoles
+      responses:
+        "200":
+          description: Roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Role"
+
+  /api/public/v1/subjects/{subjectType}/{subjectID}/roles/{roleID}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/SubjectType"
+      - $ref: "#/components/parameters/SubjectID"
+      - $ref: "#/components/parameters/RoleID"
+    put:
+      operationId: GrantRole
+      responses:
+        "204":
+          description: Role granted
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: RevokeRole
+      responses:
+        "204":
+          description: Role revoked
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/public/v1/module-shares:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    post:
+      operationId: StartModuleShare
+      description: >
+        Публикует ModuleShareRequested. Дальше хореография через события: group создаёт
+        группу с участниками, access выдаёт ей роль; при отказе group удаляет группу.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModuleShareCreate"
+      responses:
+        "202":
+          description: Module share requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleShareAccepted"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
 components:
+  parameters:
+    AccountID:
+      name: X-Account-ID
+      in: header
+      required: true
+      description: Authenticated account, set by the API gateway
+      schema:
+        type: string
+        format: uuid
+    RoleID:
+      name: roleID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SubjectType:
+      name: subjectType
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/SubjectType"
+    SubjectID:
+      name: subjectID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Role:
+      description: Role
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Role"
+
   schemas:
-    echoRequest:
+    Error:
       type: object
       properties:
-        body:
+        code:
+          type: string
+        message:
           type: string
       required:
-        - body
-    echoResponseData:
+        - code
+        - message
+
+    SubjectType:
+      type: string
+      enum:
+        - user
+        - group
+
+    Permission:
       type: object
       properties:
-        operationID:
+        id:
+          type: string
+          format: uuid
+        resource:
+          type: string
+        action:
           type: string
       required:
-        - operationID
+        - id
+        - resource
+        - action
+
+    PermissionCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        resource:
+          type: string
+        action:
+          type: string
+      required:
+        - resource
+        - action
+
+    Role:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Permission"
+      required:
+        - id
+        - name
+        - description
+        - permissions
+
+    RoleCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+      required:
+        - name
+
+    ModuleShareCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        groupName:
+          type: string
+        accountIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+        roleId:
+          type: string
+          format: uuid
+      required:
+        - groupName
+        - accountIds
+        - roleId
+
+    ModuleShareAccepted:
+      type: object
+      properties:
+        groupId:
+          type: string
+          format: uuid
+      required:
+        - groupId

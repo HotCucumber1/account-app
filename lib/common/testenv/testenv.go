@@ -1,4 +1,3 @@
-// Package testenv starts MySQL, RabbitMQ and module containers for end-to-end tests.
 package testenv
 
 import (

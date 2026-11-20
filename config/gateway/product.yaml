@@ -1,0 +1,31 @@
+kind: gateway/service/v1
+name: product
+weight: 100
+routes:
+  - pattern: '^/product$'
+    rewrite:
+      old: '^/product$'
+      new: '/product.html'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.product
+          action: access
+
+  - pattern: '^/assets/.+$'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+
+  - pattern: '^/(cat|dog)\.gif$'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+
+  - pattern: '^/(login|register)$'
+    rewrite:
+      old: '^/(login|register)$'
+      new: '/product.html'
+    target: product-frontend:80
+    allowedMethods: [ GET ]

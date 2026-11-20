@@ -70,7 +70,7 @@ type SessionClient struct {
 }
 
 type Token struct {
-	AccessTTL time.Duration `envconfig:"access_ttl" default:"15m"`
+	AccessTTL time.Duration `envconfig:"access_ttl" default:"100m"`
 }
 
 type Registration struct {

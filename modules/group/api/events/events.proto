@@ -1,0 +1,40 @@
+syntax = "proto3";
+package groupEvents;
+
+option go_package = "/.;groupevents";
+
+// ActorID: аккаунт, выполнивший действие; пустая строка - системное действие.
+
+message GroupCreated {
+  string GroupID = 1;
+  string Name = 2;
+  string ActorID = 3;
+}
+
+message GroupDeleted {
+  string GroupID = 1;
+  string ActorID = 2;
+}
+
+message MemberAdded {
+  string GroupID = 1;
+  string AccountID = 2;
+  string ActorID = 3;
+}
+
+message MemberRemoved {
+  string GroupID = 1;
+  string AccountID = 2;
+  string ActorID = 3;
+}
+
+message ModuleShareGroupCreated {
+  string GroupID = 1;
+  string RoleID = 2;
+}
+
+message ModuleShareGroupFailed {
+  string GroupID = 1;
+  string RoleID = 2;
+  string Reason = 3;
+}

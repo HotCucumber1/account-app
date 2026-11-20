@@ -1,45 +1,43 @@
 # Audit service
 
-Рабочий пример использования go-sdk и исходник для генератора новых модулей.
+Автономный сборщик журнала аудита: модуль слушает события других сервисов в
+RabbitMQ и в неизменяемом виде сохраняет их в свою БД. Прямых вызовов в audit
+нет — публичного и внутреннего API у модуля нет, наружу торчит только
+`/healthz`.
 
 ## Сценарий
 
 ```text
-HTTP / gRPC → app → unit of work → echo + outbox (одна MySQL-транзакция)
-                                             ↓
-                                      relay → RabbitMQ
-                                             ↓
-                              message-handler → inbox → лог
+auth/account/session/access/group ──> outbox ──> RabbitMQ (exchange domain-event)
+                                                        │
+                                                        ▼
+                            audit: consumer -> inbox -> audit_event (MySQL)
 ```
 
-HTTP: `POST /api/public/v1/echo` с JSON `{"body":"hello"}`. Ответ:
-`{"operationID":"<uuid>"}`. Пустая строка допустима; поле `body` обязательно.
+Каждое событие аудита фиксирует «что, когда, где»:
 
-gRPC: `auditInternalAPI.AuditService/Echo`, запрос `{"Body":"hello"}`,
-ответ с `OperationID`. Сервер поддерживает reflection:
+| Поле            | Откуда берётся                                            |
+| --------------- | --------------------------------------------------------- |
+| что (`event_type`) | тип события envelope'а                                  |
+| когда (`occurred_at`) | время события из envelope'а (не время записи)         |
+| где (`producer`) | сервис-продюсер                                           |
 
-```sh
-grpcurl -plaintext -d '{"Body":"hello"}' localhost:8081 \
-  auditInternalAPI.AuditService/Echo
-```
-
-Событие `auditEvents.Echo` содержит ID echo и исходную строку. SDK добавляет
-envelope с event ID, producer, type, временем и correlation ID. Общий exchange
-`domain-event` находится в `lib/event`; routing key модуля — `audit.Echo`.
+Полный payload события сохраняется рядом в JSON как `{"type_url", "value"}` —
+аудит ничего не знает о схемах payload'ов других модулей и не интерпретирует
+бизнес-данные; расшифровкой payload'а занимаются потребители журнала. Таблица
+`audit_event` append-only: события не изменяются и не удаляются.
 
 ## Структура
 
-- `cmd`: конфигурация, команды запуска и файлы сборки зависимостей по подсистемам: MySQL, миграции, AMQP, события и серверы.
-- `internal/audit/app`: транзакционная граница через SDK `UnitOfWorkWithRepositoryProvider`.
-- `internal/audit/domain`: echo-модель, бизнес-операция, интерфейс репозитория и payload события; используется нативный пакет `uuid` Go 1.27.
-- `internal/audit/infra/mysql`: repository provider; `repository` содержит реализацию echo-репозитория, `migrations` — миграции модуля.
-- `internal/audit/infra/handlers`: HTTP, gRPC и события.
+- `cmd`: конфигурация, команда `service`, файлы сборки зависимостей по подсистемам: MySQL, миграции, AMQP, приложение.
+- `internal/audit/app`: модель `Event`, операция `Append` (валидация + запись), интерфейс репозитория; транзакционная граница через SDK `UnitOfWork`.
+- `internal/audit/infra/mysql`: `repository` — append-only репозиторий, `migrations` — миграции модуля.
+- `internal/audit/infra/handlers/events`: универсальный обработчик событий.
 - `internal/integration-tests`: инфраструктура, контейнеры и интеграционные проверки.
-- `api`: protobuf/OpenAPI-контракты; generated Go-код исключён из Git.
 
-Repository provider хранит транзакционный клиент и выдаёт репозиторий с контекстом
-операции. `app` использует `ExecuteWithRepositoryProvider`; SQL-клиент в него не
-передаётся. Outbox и репозиторий используют один context и один экземпляр UOW.
+Audit — отдельный микросервис и не зависит от кода и схем других модулей: он
+не знает ни типов, ни payload'ов событий, поэтому новые события и новые
+продюсеры подхватываются без изменений в audit.
 
 ## Запуск
 
@@ -49,12 +47,8 @@ Repository provider хранит транзакционный клиент и в
 mise run local-up
 ```
 
-Корневой mise автоматически подключает модульный `compose.yaml`, собирает бинарник
-и поднимает сервис и consumer в контейнерах.
-
-Бинарник поддерживает `service` (по умолчанию) и `message-handler`.
-`service` запускает HTTP, gRPC и relay. `message-handler` запускает consumer
-и HTTP `/healthz`. Health endpoint отвечает 204 и проверяет liveness.
+Бинарник поддерживает единственную команду `service` (по умолчанию): consumer
+событий и HTTP `/healthz`. Health endpoint отвечает 204 и проверяет liveness.
 
 ## Конфигурация
 
@@ -63,7 +57,6 @@ mise run local-up
 | `AUDIT_APP_DEBUG` | `false` |
 | `AUDIT_APP_GRACE_TIMEOUT` | `30s` |
 | `AUDIT_HTTP_ADDRESS` | `:8082` |
-| `AUDIT_GRPC_ADDRESS` | `:8081` |
 | `AUDIT_MYSQL_ADDRESS` | `localhost:3306` |
 | `AUDIT_MYSQL_DATABASE` | `audit` |
 | `AUDIT_MYSQL_USER` | `audit` |
@@ -75,17 +68,12 @@ mise run local-up
 | `AUDIT_MYSQL_READ_TIMEOUT` | `10s` |
 | `AUDIT_MYSQL_WRITE_TIMEOUT` | `10s` |
 | `AUDIT_AMQP_URL` | `amqp://local:local@localhost:5672/` |
-| `AUDIT_AMQP_QUEUE` | `audit.echo` |
+| `AUDIT_AMQP_QUEUE` | `audit.events` |
 | `AUDIT_AMQP_CONNECT_TIMEOUT` | `5s` |
 | `AUDIT_AMQP_PREFETCH_COUNT` | `10` |
-| `AUDIT_RELAY_INTERVAL` | `1s` |
-| `AUDIT_RELAY_BATCH_SIZE` | `100` |
-| `AUDIT_RELAY_PUBLISH_TIMEOUT` | `10s` |
-| `AUDIT_RELAY_LOCK_TIMEOUT` | `1s` |
 
 DSN формируется рядом с connector через `mysqldriver.Config.FormatDSN()`;
 `parseTime` и `utf8mb4` включаются там же. `--debug` также включает подробные логи.
-Новые модули используют свой env-префикс.
 
 ## Миграции и сборка
 
@@ -95,31 +83,27 @@ mise run //modules/audit:build
 ```
 
 Генератор создаёт и регистрирует новую миграцию. Реализуйте `Up`: начальная
-заглушка возвращает ошибку. Обе команды сервиса применяют все таргеты миграций:
-модуль, outbox и inbox.
+заглушка возвращает ошибку. `service` применяет все таргеты миграций: модуль
+и inbox (outbox у audit нет — модуль ничего не публикует).
 
-`build` генерирует контракты и локально собирает Linux-бинарник `dist/audit`.
-Dockerfile только копирует его в образ. Для нативного запуска используйте задачу
-`run`, для выбора архитектуры Linux-сборки — `GOARCH`.
+`build` собирает Linux-бинарник `dist/audit`. Dockerfile только копирует его
+в образ. Для нативного запуска используйте задачу `run`, для выбора архитектуры
+Linux-сборки — `GOARCH`.
 
 ## Гарантии
 
-Успех API означает commit echo и outbox. Ошибка внутри транзакции откатывает обе
-записи. Повторный API-запрос создаёт новый echo.
+Событие записывается в той же транзакции, что и маркер inbox: успех коммита
+означает и запись в `audit_event`, и отметку об обработке. Идентификатор события
+из envelope'а — первичный ключ, поэтому дубль записи невозможен.
 
-Оба процесса объявляют durable-очередь. Relay использует publisher confirms и
-повторяет неудавшиеся публикации. API сохраняет операции при потере RabbitMQ
-после запуска; backlog отправляется после восстановления соединения. Ошибка
-подключения при первоначальном запуске останавливает процесс.
+Очередь и DLQ объявляются durable. Доставка at-least-once: inbox подавляет
+повторную обработку зафиксированных `(consumer, event_id)`. Ошибки consumer и
+невалидные события попадают в `<queue>.dead` через общий exchange
+`domain-event.dead`; автоматический retry не включён, восстановление ручное.
 
-Доставка at-least-once. Inbox подавляет повторную обработку зафиксированных
-`(consumer, event_id)`. Логирование не атомарно с commit inbox: при сбое возможен
-повторный лог. Ошибки consumer и невалидные события попадают в `<queue>.dead`
-через общий exchange `domain-event.dead`. Автоматический retry consumer не включён.
-
-HTTP и gRPC принудительно закрываются после grace timeout и возвращают ошибку,
-для которой `errors.Is(err, context.DeadlineExceeded)` истинно.
-Очистка outbox/inbox через SDK `Cleanup` в пример не входит.
+Все события домена доставляются в audit: очередь привязана к exchange
+`domain-event` по wildcard-ключу `#`, новые типы событий и новые продюсеры
+подхватываются без изменений в audit.
 
 ## Проверки
 
@@ -128,8 +112,9 @@ mise run //modules/audit:all
 mise run //modules/audit:integration-tests
 ```
 
-Интеграционные тесты проверяют HTTP и gRPC API, запись события в outbox,
-обработку через inbox, повторную доставку и некорректные HTTP-запросы.
-Задача mise собирает Linux-бинарник и Docker-образ. Testcontainers запускает
-сервис и consumer из этого образа вместе с MySQL и RabbitMQ в отдельной сети.
+Интеграционные тесты публикуют в RabbitMQ произвольные события (в том числе
+типы, которых нет ни в одном модуле) и проверяют записи в `audit_event`
+(что/когда/где + payload), а также что повторная доставка не создаёт вторую
+запись. Задача mise собирает Linux-бинарник и Docker-образ. Testcontainers
+запускает сервис из этого образа вместе с MySQL и RabbitMQ в отдельной сети.
 Тестовый MySQL-пароль содержит специальные символы для проверки DSN.

@@ -38,6 +38,11 @@ func toMessage(domainEvent model.Event) (proto.Message, error) {
 			Email:     e.Email,
 			Name:      e.Name,
 		}, nil
+	case model.AccountUpdated:
+		return &accountevents.AccountUpdated{
+			AccountID: e.AccountID.String(),
+			Name:      e.Name,
+		}, nil
 	default:
 		return nil, errors.Errorf("unsupported domain event %s", domainEvent.EventName())
 	}

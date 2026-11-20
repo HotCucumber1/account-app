@@ -1,0 +1,35 @@
+syntax = "proto3";
+package groupInternalAPI;
+
+option go_package = "/.;groupinternalapi";
+
+service GroupService {
+  rpc GetAccountGroups(GetAccountGroupsRequest) returns (GetAccountGroupsResponse);
+  rpc GetGroupMembers(GetGroupMembersRequest) returns (GetGroupMembersResponse);
+  rpc CheckMembership(CheckMembershipRequest) returns (CheckMembershipResponse);
+}
+
+message GetAccountGroupsRequest {
+  string AccountID = 1;
+}
+
+message GetAccountGroupsResponse {
+  repeated string GroupIDs = 1;
+}
+
+message GetGroupMembersRequest {
+  string GroupID = 1;
+}
+
+message GetGroupMembersResponse {
+  repeated string AccountIDs = 1;
+}
+
+message CheckMembershipRequest {
+  string GroupID = 1;
+  string AccountID = 2;
+}
+
+message CheckMembershipResponse {
+  bool IsMember = 1;
+}

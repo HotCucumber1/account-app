@@ -2,49 +2,37 @@ package app
 
 import (
 	"context"
+	"errors"
 	"uuid"
 
+	"github.com/distributed-programming-2026/go-sdk/pkg/mysql"
 	"github.com/distributed-programming-2026/go-sdk/pkg/uow"
-
-	domainevent "github.com/distributed-programming-2026/lib/event"
-
-	"audit/internal/audit/domain"
-	"audit/internal/audit/infra/mysql"
 )
 
-type DispatcherFactory interface {
-	NewDispatcher(ctx context.Context) domainevent.Dispatcher
-}
+var ErrInvalidEvent = errors.New("audit event is invalid")
 
 type Service struct {
-	unit              uow.UnitOfWorkWithRepositoryProvider[*mysql.RepositoryProvider]
-	dispatcherFactory DispatcherFactory
+	unit uow.UnitOfWork
+	repo EventRepository
 }
 
-func NewService(
-	unit uow.UnitOfWorkWithRepositoryProvider[*mysql.RepositoryProvider],
-	dispatcherFactory DispatcherFactory,
-) *Service {
+func NewService(unit uow.UnitOfWork, repo EventRepository) *Service {
 	return &Service{
-		unit:              unit,
-		dispatcherFactory: dispatcherFactory,
+		unit: unit,
+		repo: repo,
 	}
 }
 
-func (s *Service) Echo(ctx context.Context, body string) (uuid.UUID, error) {
-	var id uuid.UUID
-	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *mysql.RepositoryProvider) error {
-		svc := domain.NewEchoService(
-			provider.Echo(ctx),
-			s.dispatcherFactory.NewDispatcher(ctx),
-		)
-
-		var err error
-		id, err = svc.Echo(body)
-		return err
-	})
-	if err != nil {
-		return uuid.Nil(), err
+func (s *Service) Append(ctx context.Context, event Event) error {
+	if event.ID == uuid.Nil() ||
+		event.Type == "" ||
+		event.Producer == "" ||
+		event.OccurredAt.IsZero() ||
+		event.CorrelationID == "" ||
+		len(event.Payload) == 0 {
+		return ErrInvalidEvent
 	}
-	return id, nil
+	return s.unit.ExecuteWithClientContext(ctx, func(mysql.ClientContext) error {
+		return s.repo.Store(ctx, event)
+	})
 }

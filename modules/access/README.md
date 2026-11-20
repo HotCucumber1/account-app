@@ -1,135 +1,82 @@
 # Access service
 
-Рабочий пример использования go-sdk и исходник для генератора новых модулей.
+RBAC платформы: роли, права, назначения ролей пользователям и группам, решение
+`CheckAccess` и access-интерсептор Gateway. Вместе с `group` участвует в
+хореографии «выдать модуль новой группе пользователей» (`module-share`).
 
-## Сценарий
+## Модель
+
+- `Role{id, name, description}`, `Permission{id, resource, action}`, связь роль↔право.
+- `Assignment{subject_type: user|group, subject_id, role_id}`.
+- Конвенция ресурсов: `module.<name>` + action `access` — доступ к модулю через Gateway;
+  `access` + `admin` — управление ролями и группами. Action `*` разрешает любое действие.
+- Миграция создаёт роль `platform.admin` (`00000000-0000-7000-8000-000000000001`) с правом
+  `access.*` (`00000000-0000-7000-8000-000000000002`). Аккаунт из
+  `ACCESS_SEED_ADMIN_ACCOUNT_ID` получает эту роль при каждом старте `service` (идемпотентно).
+
+`CheckAccess(account, resource, action)` = прямые назначения пользователю ∪ назначения
+его группам. Группы запрашиваются у модуля `group` (`GetAccountGroups`) синхронно, без
+кэша и только если прямых прав нет.
+
+## Шаринг модуля группе (хореография через события)
+
+`POST /api/public/v1/module-shares {groupName, accountIds, roleId}` → `202 {groupId}`.
+Центрального координатора нет: access и group реагируют на события друг друга
+(outbox → RabbitMQ → inbox).
 
 ```text
-HTTP / gRPC → app → unit of work → echo + outbox (одна MySQL-транзакция)
-                                             ↓
-                                      relay → RabbitMQ
-                                             ↓
-                              message-handler → inbox → лог
+access:  проверить роль              → ModuleShareRequested{groupId, name, accountIds, roleId}
+group:   группа + участники (1 tx)   → ModuleShareGroupCreated | ModuleShareGroupFailed
+access:  GrantRole(group, role)      → RoleGranted | ModuleShareFailed
+group:   на ModuleShareFailed удалить группу (компенсация) → GroupDeleted
+access:  на GroupDeleted снять все роли группы             → RoleRevoked
 ```
 
-HTTP: `POST /api/public/v1/echo` с JSON `{"body":"hello"}`. Ответ:
-`{"operationID":"<uuid>"}`. Пустая строка допустима; поле `body` обязательно.
+- Неизвестный аккаунт или занятое имя → `ModuleShareGroupFailed`; группа не создаётся
+  (создание и участники — одна транзакция), компенсировать нечего.
+- Роль исчезла до выдачи → `ModuleShareFailed` → group удаляет группу.
+- Удаление группы любым способом снимает её роли в access.
+- ID группы генерирует access, реакции идемпотентны (повторная доставка безопасна).
 
-gRPC: `accessInternalAPI.AccessService/Echo`, запрос `{"Body":"hello"}`,
-ответ с `OperationID`. Сервер поддерживает reflection:
+access слушает `group.ModuleShareGroupCreated`, `group.GroupDeleted` (очередь
+`access.group-events`).
 
-```sh
-grpcurl -plaintext -d '{"Body":"hello"}' localhost:8081 \
-  accessInternalAPI.AccessService/Echo
+## API
+
+- HTTP (`/api/public/v1`): `roles`, `roles/{id}/permissions/{permissionID}`, `permissions`,
+  `subjects/{user|group}/{id}/roles[/{roleID}]`, `module-shares`. Через Gateway доступны
+  только с правом `access.admin`.
+- gRPC `accessInternalAPI.AccessService`: `CheckAccess`, `GrantRole`, `RevokeRole`,
+  `ListRoles`, `ListSubjectRoles`.
+- gRPC `interceptorgrpc.Interceptor` — access-интерсептор (`config/gateway/interceptor.yaml`).
+  Ставится после `auth-interceptor`, требуемое право задаётся параметрами маршрута:
+
+```yaml
+interceptors:
+  - id: auth-interceptor
+  - id: access-interceptor
+    parameters:
+      resource: module.billing
+      action: access
 ```
 
-Событие `accessEvents.Echo` содержит ID echo и исходную строку. SDK добавляет
-envelope с event ID, producer, type, временем и correlation ID. Общий exchange
-`domain-event` находится в `lib/event`; routing key модуля — `access.Echo`.
-
-## Структура
-
-- `cmd`: конфигурация, команды запуска и файлы сборки зависимостей по подсистемам: MySQL, миграции, AMQP, события и серверы.
-- `internal/access/app`: транзакционная граница через SDK `UnitOfWorkWithRepositoryProvider`.
-- `internal/access/domain`: echo-модель, бизнес-операция, интерфейс репозитория и payload события; используется нативный пакет `uuid` Go 1.27.
-- `internal/access/infra/mysql`: repository provider; `repository` содержит реализацию echo-репозитория, `migrations` — миграции модуля.
-- `internal/access/infra/handlers`: HTTP, gRPC и события.
-- `internal/integration-tests`: инфраструктура, контейнеры и интеграционные проверки.
-- `api`: protobuf/OpenAPI-контракты; generated Go-код исключён из Git.
-
-Repository provider хранит транзакционный клиент и выдаёт репозиторий с контекстом
-операции. `app` использует `ExecuteWithRepositoryProvider`; SQL-клиент в него не
-передаётся. Outbox и репозиторий используют один context и один экземпляр UOW.
-
-## Запуск
-
-Из корня репозитория:
-
-```sh
-mise run local-up
-```
-
-Корневой mise автоматически подключает модульный `compose.yaml`, собирает бинарник
-и поднимает сервис и consumer в контейнерах.
-
-Бинарник поддерживает `service` (по умолчанию) и `message-handler`.
-`service` запускает HTTP, gRPC и relay. `message-handler` запускает consumer
-и HTTP `/healthz`. Health endpoint отвечает 204 и проверяет liveness.
+  Нет `X-Account-ID` → 401, нет права → 403, иначе запрос идёт дальше.
+- События: `RoleGranted`, `RoleRevoked`, `ModuleShareRequested`, `ModuleShareFailed`.
 
 ## Конфигурация
 
-| Переменная | Значение по умолчанию |
-| --- | --- |
-| `ACCESS_APP_DEBUG` | `false` |
-| `ACCESS_APP_GRACE_TIMEOUT` | `30s` |
-| `ACCESS_HTTP_ADDRESS` | `:8082` |
-| `ACCESS_GRPC_ADDRESS` | `:8081` |
-| `ACCESS_MYSQL_ADDRESS` | `localhost:3306` |
-| `ACCESS_MYSQL_DATABASE` | `access` |
-| `ACCESS_MYSQL_USER` | `access` |
-| `ACCESS_MYSQL_PASSWORD` | `access` |
-| `ACCESS_MYSQL_MAX_CONNECTIONS` | `10` |
-| `ACCESS_MYSQL_CONNECTION_MAX_LIFETIME` | `30m` |
-| `ACCESS_MYSQL_CONNECTION_MAX_IDLE_TIME` | `5m` |
-| `ACCESS_MYSQL_CONNECT_TIMEOUT` | `5s` |
-| `ACCESS_MYSQL_READ_TIMEOUT` | `10s` |
-| `ACCESS_MYSQL_WRITE_TIMEOUT` | `10s` |
-| `ACCESS_AMQP_URL` | `amqp://local:local@localhost:5672/` |
-| `ACCESS_AMQP_QUEUE` | `access.echo` |
-| `ACCESS_AMQP_CONNECT_TIMEOUT` | `5s` |
-| `ACCESS_AMQP_PREFETCH_COUNT` | `10` |
-| `ACCESS_RELAY_INTERVAL` | `1s` |
-| `ACCESS_RELAY_BATCH_SIZE` | `100` |
-| `ACCESS_RELAY_PUBLISH_TIMEOUT` | `10s` |
-| `ACCESS_RELAY_LOCK_TIMEOUT` | `1s` |
+Префикс `ACCESS_`, плюс к стандартным `MYSQL_*`, `AMQP_*`, `RELAY_*`, `HTTP_*`, `GRPC_*`:
 
-DSN формируется рядом с connector через `mysqldriver.Config.FormatDSN()`;
-`parseTime` и `utf8mb4` включаются там же. `--debug` также включает подробные логи.
-Новые модули используют свой env-префикс.
+| Переменная | По умолчанию |
+|------------|--------------|
+| `ACCESS_GROUP_GRPC_ADDRESS` | `group-service:8081` |
+| `ACCESS_GROUP_TIMEOUT` | `5s` |
+| `ACCESS_SEED_ADMIN_ACCOUNT_ID` | пусто — администратор не назначается |
+| `ACCESS_AMQP_QUEUE` | `access.group-events` |
 
-## Миграции и сборка
+## Проверка
 
 ```sh
-mise run //modules/access:generate-migration "Create a new table"
-mise run //modules/access:build
+mise run //modules/access:test
+mise run //modules/access:integration-tests   # поднимает account, group и access
 ```
-
-Генератор создаёт и регистрирует новую миграцию. Реализуйте `Up`: начальная
-заглушка возвращает ошибку. Обе команды сервиса применяют все таргеты миграций:
-модуль, outbox и inbox.
-
-`build` генерирует контракты и локально собирает Linux-бинарник `dist/access`.
-Dockerfile только копирует его в образ. Для нативного запуска используйте задачу
-`run`, для выбора архитектуры Linux-сборки — `GOARCH`.
-
-## Гарантии
-
-Успех API означает commit echo и outbox. Ошибка внутри транзакции откатывает обе
-записи. Повторный API-запрос создаёт новый echo.
-
-Оба процесса объявляют durable-очередь. Relay использует publisher confirms и
-повторяет неудавшиеся публикации. API сохраняет операции при потере RabbitMQ
-после запуска; backlog отправляется после восстановления соединения. Ошибка
-подключения при первоначальном запуске останавливает процесс.
-
-Доставка at-least-once. Inbox подавляет повторную обработку зафиксированных
-`(consumer, event_id)`. Логирование не атомарно с commit inbox: при сбое возможен
-повторный лог. Ошибки consumer и невалидные события попадают в `<queue>.dead`
-через общий exchange `domain-event.dead`. Автоматический retry consumer не включён.
-
-HTTP и gRPC принудительно закрываются после grace timeout и возвращают ошибку,
-для которой `errors.Is(err, context.DeadlineExceeded)` истинно.
-Очистка outbox/inbox через SDK `Cleanup` в пример не входит.
-
-## Проверки
-
-```sh
-mise run //modules/access:all
-mise run //modules/access:integration-tests
-```
-
-Интеграционные тесты проверяют HTTP и gRPC API, запись события в outbox,
-обработку через inbox, повторную доставку и некорректные HTTP-запросы.
-Задача mise собирает Linux-бинарник и Docker-образ. Testcontainers запускает
-сервис и consumer из этого образа вместе с MySQL и RabbitMQ в отдельной сети.
-Тестовый MySQL-пароль содержит специальные символы для проверки DSN.

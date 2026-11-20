@@ -4,13 +4,57 @@ package accessInternalAPI;
 option go_package = "/.;accessinternalapi";
 
 service AccessService {
-  rpc Echo(EchoRequest) returns (EchoResponse);
+  rpc CheckAccess(CheckAccessRequest) returns (CheckAccessResponse);
+  rpc GrantRole(RoleAssignment) returns (RoleAssignmentResponse);
+  rpc RevokeRole(RoleAssignment) returns (RoleAssignmentResponse);
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  rpc ListSubjectRoles(ListSubjectRolesRequest) returns (ListRolesResponse);
 }
 
-message EchoRequest {
-  string Body = 1;
+enum SubjectType {
+  SUBJECT_TYPE_UNSPECIFIED = 0;
+  SUBJECT_TYPE_USER = 1;
+  SUBJECT_TYPE_GROUP = 2;
 }
 
-message EchoResponse {
-  string OperationID = 1;
+message CheckAccessRequest {
+  string AccountID = 1;
+  string Resource = 2;
+  string Action = 3;
+}
+
+message CheckAccessResponse {
+  bool Allowed = 1;
+}
+
+message RoleAssignment {
+  SubjectType SubjectType = 1;
+  string SubjectID = 2;
+  string RoleID = 3;
+}
+
+message RoleAssignmentResponse {}
+
+message Permission {
+  string ID = 1;
+  string Resource = 2;
+  string Action = 3;
+}
+
+message Role {
+  string ID = 1;
+  string Name = 2;
+  string Description = 3;
+  repeated Permission Permissions = 4;
+}
+
+message ListRolesRequest {}
+
+message ListRolesResponse {
+  repeated Role Roles = 1;
+}
+
+message ListSubjectRolesRequest {
+  SubjectType SubjectType = 1;
+  string SubjectID = 2;
 }

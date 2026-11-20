@@ -1,0 +1,37 @@
+services:
+  group-service:
+    image: distributed-programming-group:local
+    build:
+      context: ./modules/group
+      dockerfile: Dockerfile
+    environment:
+      GROUP_MYSQL_ADDRESS: mysql:3306
+      GROUP_AMQP_URL: amqp://local:local@rabbitmq:5672/
+      GROUP_ACCOUNT_GRPC_ADDRESS: account-service:8081
+    ports:
+      - "${GROUP_GRPC_PORT:-8081}:8081"
+      - "${GROUP_HTTP_PORT:-8082}:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      account-service:
+        condition: service_started
+
+  group-message-handler:
+    image: distributed-programming-group:local
+    command: [message-handler]
+    environment:
+      GROUP_MYSQL_ADDRESS: mysql:3306
+      GROUP_AMQP_URL: amqp://local:local@rabbitmq:5672/
+      GROUP_ACCOUNT_GRPC_ADDRESS: account-service:8081
+    ports:
+      - "${GROUP_MESSAGE_HANDLER_PORT:-8083}:8082"
+    depends_on:
+      group-service:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy

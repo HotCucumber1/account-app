@@ -7,6 +7,8 @@ services:
     environment:
       ACCESS_MYSQL_ADDRESS: mysql:3306
       ACCESS_AMQP_URL: amqp://local:local@rabbitmq:5672/
+      ACCESS_GROUP_GRPC_ADDRESS: group-service:8081
+      ACCESS_SEED_ADMIN_ACCOUNT_ID: ${ACCESS_SEED_ADMIN_ACCOUNT_ID:-}
     ports:
       - "${ACCESS_GRPC_PORT:-8081}:8081"
       - "${ACCESS_HTTP_PORT:-8082}:8082"
@@ -15,6 +17,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      group-service:
+        condition: service_started
 
   access-message-handler:
     image: distributed-programming-access:local
@@ -22,6 +26,7 @@ services:
     environment:
       ACCESS_MYSQL_ADDRESS: mysql:3306
       ACCESS_AMQP_URL: amqp://local:local@rabbitmq:5672/
+      ACCESS_GROUP_GRPC_ADDRESS: group-service:8081
     ports:
       - "${ACCESS_MESSAGE_HANDLER_PORT:-8083}:8082"
     depends_on:
