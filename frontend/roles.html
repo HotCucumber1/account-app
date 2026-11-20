@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Роли и права · Account Console</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Account Console</span>
+    <span id="whoami" class="whoami"></span>
+    <button id="logout" class="ghost">Выйти</button>
+  </header>
+
+  <main>
+    <nav class="tabs" id="app-nav">
+      <a href="/">Профиль</a>
+      <a href="/share">Выдать модуль</a>
+      <a href="/groups">Группы</a>
+      <a href="/roles" class="active">Роли и права</a>
+      <a href="/users">Пользователи</a>
+    </nav>
+
+    <div class="card">
+      <h2>Права</h2>
+      <p class="muted">Конвенция: <code>module.&lt;имя&gt;</code> + <code>access</code> - доступ к модулю,
+        <code>access</code> + <code>admin</code> - администрирование. Action <code>*</code> - любое действие.</p>
+      <form id="permission-form" class="row">
+        <label>Ресурс <input name="resource" required placeholder="module.billing"></label>
+        <label>Действие <input name="action" required placeholder="access"></label>
+        <button type="submit">Создать право</button>
+      </form>
+      <div id="permissions-list" class="chips"></div>
+    </div>
+    <div class="card">
+      <h2>Роли</h2>
+      <form id="role-form" class="row">
+        <label>Название <input name="name" required placeholder="module.billing.user"></label>
+        <label>Описание <input name="description"></label>
+        <button type="submit">Создать роль</button>
+      </form>
+      <div id="roles-list"></div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/console.js"></script>
+  <script src="/roles.js"></script>
+</body>
+</html>

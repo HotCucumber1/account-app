@@ -29,6 +29,18 @@ type handler struct {
 	queryService appquery.AccountQueryService
 }
 
+func (h *handler) ListAccounts(ctx context.Context, _ publicapi.ListAccountsRequestObject) (publicapi.ListAccountsResponseObject, error) {
+	accounts, err := h.queryService.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	response := make(publicapi.ListAccounts200JSONResponse, 0, len(accounts))
+	for _, account := range accounts {
+		response = append(response, publicapi.Account(toAccountResponse(account)))
+	}
+	return response, nil
+}
+
 func (h *handler) GetMyAccount(ctx context.Context, req publicapi.GetMyAccountRequestObject) (publicapi.GetMyAccountResponseObject, error) {
 	account, err := h.queryService.GetAccount(ctx, uuid.UUID(req.Params.XAccountID))
 	if errors.Is(err, domain.ErrAccountNotFound) {

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Группы · Account Console</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Account Console</span>
+    <span id="whoami" class="whoami"></span>
+    <button id="logout" class="ghost">Выйти</button>
+  </header>
+
+  <main>
+    <nav class="tabs" id="app-nav">
+      <a href="/">Профиль</a>
+      <a href="/share">Выдать модуль</a>
+      <a href="/groups" class="active">Группы</a>
+      <a href="/roles">Роли и права</a>
+      <a href="/users">Пользователи</a>
+    </nav>
+
+    <div class="card">
+      <h2>Группы</h2>
+      <form id="group-form" class="row">
+        <label>Название <input name="name" required></label>
+        <button type="submit">Создать</button>
+      </form>
+      <table class="list">
+        <thead><tr><th>Название</th><th>ID</th><th>Создана</th></tr></thead>
+        <tbody id="groups-list"></tbody>
+      </table>
+    </div>
+    <div id="group-details" class="card" hidden></div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/console.js"></script>
+  <script src="/groups.js"></script>
+</body>
+</html>

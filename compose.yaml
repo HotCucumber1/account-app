@@ -10,11 +10,6 @@ services:
     volumes:
       - ./dist/local/gateway:/config:ro
 
-  frontend:
-    image: nginx:1.27-alpine
-    volumes:
-      - ./frontend:/usr/share/nginx/html:ro
-
   product-frontend:
     image: nginx:1.27-alpine
     volumes:

@@ -98,6 +98,44 @@ func TestGetAccount(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, missing.StatusCode())
 }
 
+func TestListAccounts(t *testing.T) {
+	// Arrange
+	first := createAccount(t, uniqueEmail())
+	second := createAccount(t, uniqueEmail())
+	client := publicClient(t)
+
+	// Act
+	response, err := client.ListAccountsWithResponse(t.Context(), &publicapi.ListAccountsParams{
+		XAccountID: openapitypes.UUID(uuid.MustParse(first)),
+	})
+	// Assert
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+	require.NotNil(t, response.JSON200)
+
+	byID := make(map[string]publicapi.Account, len(*response.JSON200))
+	for _, account := range *response.JSON200 {
+		byID[account.Id.String()] = account
+	}
+	for _, id := range []string{first, second} {
+		found, ok := byID[id]
+		require.True(t, ok, "account %s must be listed", id)
+		require.NotEmpty(t, found.Email)
+		require.Equal(t, "Test User", found.Name)
+		require.False(t, found.CreatedAt.IsZero())
+	}
+
+	// Act
+	anonymous, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+		"http://"+env.App("account").HTTPAddress+"/api/public/v1/accounts", http.NoBody)
+	require.NoError(t, err)
+	res, err := http.DefaultClient.Do(anonymous)
+	// Assert
+	require.NoError(t, err)
+	require.NoError(t, res.Body.Close())
+	require.Equal(t, http.StatusBadRequest, res.StatusCode)
+}
+
 func TestUpdateMyAccount(t *testing.T) {
 	// Arrange
 	email := uniqueEmail()

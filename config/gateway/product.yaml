@@ -5,7 +5,7 @@ routes:
   - pattern: '^/product$'
     rewrite:
       old: '^/product$'
-      new: '/product.html'
+      new: '/index.html'
     target: product-frontend:80
     allowedMethods: [ GET ]
     interceptors:
@@ -26,6 +26,19 @@ routes:
   - pattern: '^/(login|register)$'
     rewrite:
       old: '^/(login|register)$'
-      new: '/product.html'
+      new: '/index.html'
     target: product-frontend:80
     allowedMethods: [ GET ]
+
+  - pattern: '^/(users|groups|roles|share)/?$'
+    rewrite:
+      old: '^/(users|groups|roles|share)/?$'
+      new: '/index.html'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: access
+          action: admin

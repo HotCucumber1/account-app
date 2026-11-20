@@ -46,6 +46,26 @@ func (s *accountQueryService) FindAccountByEmail(ctx context.Context, email stri
 	return s.findOne(ctx, "account.find-by-email", selectAccount+`WHERE email = ?`, normalizeEmail(email))
 }
 
+func (s *accountQueryService) ListAccounts(ctx context.Context) ([]app.AccountData, error) {
+	return uowx.Query(ctx, s.unitOfWork, func(client mysql.ClientContext) ([]app.AccountData, error) {
+		var rows []accountRow
+		err := client.SelectContext(ctx, "account.list", &rows, selectAccount+`ORDER BY created_at`)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		accounts := make([]app.AccountData, 0, len(rows))
+		for _, row := range rows {
+			accounts = append(accounts, app.AccountData{
+				ID:        row.ID.UUID(),
+				Email:     row.Email,
+				Name:      row.Name,
+				CreatedAt: row.CreatedAt,
+			})
+		}
+		return accounts, nil
+	})
+}
+
 func (s *accountQueryService) findOne(ctx context.Context, queryID, query string, args ...any) (app.AccountData, error) {
 	return uowx.Query(ctx, s.unitOfWork, func(client mysql.ClientContext) (app.AccountData, error) {
 		var row accountRow

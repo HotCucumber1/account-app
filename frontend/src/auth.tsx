@@ -1,4 +1,5 @@
 import {createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState} from 'react'
+import {useLocation, useNavigate} from 'react-router-dom'
 import {Account, api, ApiError} from './api'
 
 const tokenKey = 'accessToken'
@@ -52,6 +53,8 @@ function writeToken(token: string | null) {
 }
 
 export function AuthProvider({children}: { children: ReactNode }) {
+    const navigate = useNavigate()
+    const location = useLocation()
     const [token, setToken] = useState<string | null>(readToken)
     const [account, setAccount] = useState<Account | null>(null)
     const [loading, setLoading] = useState<boolean>(token !== null)
@@ -68,9 +71,10 @@ export function AuthProvider({children}: { children: ReactNode }) {
         (error: unknown) => {
             if (error instanceof ApiError && error.status === 401) {
                 reset()
+                navigate('/login', {replace: true, state: {from: location.pathname}})
             }
         },
-        [reset],
+        [reset, navigate, location.pathname],
     )
 
     useEffect(() => {

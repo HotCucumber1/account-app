@@ -43,8 +43,6 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	}
 	token, ok := bearerToken(req.GetRequestHeaders().GetHeaders())
 	if !ok {
-		// Браузерная навигация не отправляет Authorization: токен берём из куки,
-		// которую фронтенд выставляет при логине.
 		token, ok = cookieToken(req.GetRequestHeaders().GetHeaders())
 	}
 	if !ok {
@@ -52,7 +50,7 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	}
 	claims, err := h.service.AuthenticateRequest(ctx, token)
 	if errors.Is(err, app.ErrInvalidToken) || errors.Is(err, app.ErrSessionNotFound) {
-		return unauthorized(), nil
+		return unauthenticated(req.GetRequestHeaders().GetHeaders()), nil
 	}
 	if err != nil {
 		return nil, err
@@ -69,6 +67,7 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 }
 
 // TODO давай в куку
+
 func bearerToken(headers []*api.Header) (string, bool) {
 	for _, header := range headers {
 		if !strings.EqualFold(header.GetKey(), headerAuthorization) {
@@ -98,8 +97,6 @@ func cookieToken(headers []*api.Header) (string, bool) {
 	return "", false
 }
 
-// unauthenticated отвечает 302 на /login для браузерных навигаций (Accept: text/html),
-// чтобы пользователь попадал на форму входа, и 401 JSON для API-запросов.
 func unauthenticated(headers []*api.Header) *api.InterceptResponse {
 	for _, header := range headers {
 		if strings.EqualFold(header.GetKey(), headerAccept) && strings.Contains(header.GetValue(), "text/html") {

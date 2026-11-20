@@ -4,6 +4,20 @@ info:
   title: Account service public API
   x-api-identifier: accountpublicapi
 paths:
+  /api/public/v1/accounts:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: ListAccounts
+      responses:
+        "200":
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
   /api/public/v1/accounts/me:
     parameters:
       - $ref: "#/components/parameters/AccountID"
