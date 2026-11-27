@@ -3,13 +3,225 @@ package integration_tests
 import (
 	"net/http"
 	"testing"
+	"uuid"
 
+	openapitypes "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+
+	"github.com/distributed-programming-2026/lib/common/testenv"
+
+	cinemaregevents "cinemareg/api/events"
+	internalapi "cinemareg/api/server/internalapi"
+	"cinemareg/api/server/publicapi"
 )
 
-func TestHealthz(t *testing.T) {
-	response, err := http.Get("http://" + env.App("cinemareg").HTTPAddress + "/healthz")
+const genreSciFi = "sci-fi"
+
+func publicClient(t *testing.T) *publicapi.ClientWithResponses {
+	t.Helper()
+	client, err := publicapi.NewClientWithResponses("http://" + env.App("cinemareg").HTTPAddress)
 	require.NoError(t, err)
-	defer response.Body.Close()
-	require.Equal(t, http.StatusNoContent, response.StatusCode)
+	return client
+}
+
+func accountID() openapitypes.UUID {
+	return openapitypes.UUID(uuid.NewV7())
+}
+
+func addMovie(t *testing.T, client *publicapi.ClientWithResponses, account openapitypes.UUID, title string) publicapi.Movie {
+	t.Helper()
+	response, err := client.AddMovieWithResponse(t.Context(), &publicapi.AddMovieParams{XAccountID: account},
+		publicapi.AddMovieJSONRequestBody{Title: title})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
+	return *response.JSON201
+}
+
+func TestAddAndListMovies(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+
+	movie := addMovie(t, client, account, "Матрица")
+	require.Equal(t, "Матрица", movie.Title)
+	require.Equal(t, publicapi.Planned, movie.Status)
+	require.Nil(t, movie.Rating)
+	require.False(t, movie.CreatedAt.IsZero())
+
+	_, created := testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.MovieAdded) bool {
+		return e.MovieID == movie.Id.String()
+	})
+	require.Equal(t, account.String(), created.AccountID)
+	require.Equal(t, "Матрица", created.Title)
+	require.Equal(t, "planned", created.Status)
+
+	list, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, list.StatusCode(), string(list.Body))
+	require.Len(t, list.JSON200.Items, 1)
+	require.Equal(t, movie.Id, list.JSON200.Items[0].Id)
+	require.Equal(t, 1, list.JSON200.Total)
+
+	other := accountID()
+	foreign, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{XAccountID: other})
+	require.NoError(t, err)
+	require.Empty(t, foreign.JSON200.Items)
+	require.Equal(t, 0, foreign.JSON200.Total)
+}
+
+func TestMovieLifecycle(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+	movie := addMovie(t, client, account, "Начало")
+
+	genres := []string{genreSciFi}
+	updated, err := client.UpdateMovieWithResponse(t.Context(), movie.Id, &publicapi.UpdateMovieParams{XAccountID: account}, publicapi.UpdateMovieJSONRequestBody{
+		Status: statusPointer(publicapi.Watching),
+		Genres: &genres,
+		Year:   intPointer(2010),
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, updated.StatusCode(), string(updated.Body))
+	require.Equal(t, publicapi.Watching, updated.JSON200.Status)
+	require.Equal(t, 2010, *updated.JSON200.Year)
+	require.Equal(t, []string{"sci-fi"}, *updated.JSON200.Genres)
+
+	testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.MovieUpdated) bool {
+		return e.MovieID == movie.Id.String() && e.Status == "watching"
+	})
+
+	fetched, err := client.GetMovieWithResponse(t.Context(), movie.Id, &publicapi.GetMovieParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, fetched.StatusCode())
+	require.Equal(t, publicapi.Watching, fetched.JSON200.Status)
+	require.Empty(t, fetched.JSON200.Notes)
+	require.Empty(t, fetched.JSON200.Links)
+
+	deleted, err := client.DeleteMovieWithResponse(t.Context(), movie.Id, &publicapi.DeleteMovieParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, deleted.StatusCode())
+
+	testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.MovieRemoved) bool {
+		return e.MovieID == movie.Id.String()
+	})
+
+	missing, err := client.GetMovieWithResponse(t.Context(), movie.Id, &publicapi.GetMovieParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotFound, missing.StatusCode())
+	require.Equal(t, "movie_not_found", missing.JSON404.Code)
+}
+
+func TestMovieIsolationAndValidation(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+	movie := addMovie(t, client, account, "Начало")
+
+	other := accountID()
+	foreign, err := client.GetMovieWithResponse(t.Context(), movie.Id, &publicapi.GetMovieParams{XAccountID: other})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotFound, foreign.StatusCode())
+
+	invalid, err := client.AddMovieWithResponse(t.Context(), &publicapi.AddMovieParams{XAccountID: account},
+		publicapi.AddMovieJSONRequestBody{Title: " "})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusBadRequest, invalid.StatusCode())
+	require.Equal(t, "invalid_request", invalid.JSON400.Code)
+
+	invalidYear, err := client.AddMovieWithResponse(t.Context(), &publicapi.AddMovieParams{XAccountID: account},
+		publicapi.AddMovieJSONRequestBody{Title: "Ок", Year: intPointer(1800)})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusBadRequest, invalidYear.StatusCode())
+
+	anonymous, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+		"http://"+env.App("cinemareg").HTTPAddress+"/api/public/v1/movies", http.NoBody)
+	require.NoError(t, err)
+	response, err := http.DefaultClient.Do(anonymous)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+}
+
+func TestListFiltersAndSorting(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+
+	first := addMovie(t, client, account, "Матрица")
+	second := addMovie(t, client, account, "Начало")
+	third := addMovie(t, client, account, "Интерстеллар")
+
+	patch, err := client.UpdateMovieWithResponse(t.Context(), second.Id, &publicapi.UpdateMovieParams{XAccountID: account},
+		publicapi.UpdateMovieJSONRequestBody{Status: statusPointer(publicapi.Watched)})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, patch.StatusCode(), string(patch.Body))
+
+	byStatus, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
+		XAccountID: account,
+		Status:     statusPointer(publicapi.Watched),
+	})
+	require.NoError(t, err)
+	require.Len(t, byStatus.JSON200.Items, 1)
+	require.Equal(t, second.Id, byStatus.JSON200.Items[0].Id)
+
+	genres := []string{genreSciFi}
+	genrePatch, err := client.UpdateMovieWithResponse(t.Context(), first.Id, &publicapi.UpdateMovieParams{XAccountID: account},
+		publicapi.UpdateMovieJSONRequestBody{Genres: &genres})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, genrePatch.StatusCode(), string(genrePatch.Body))
+
+	byGenre, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
+		XAccountID: account,
+		Genre:      genrePointer(genreSciFi),
+	})
+	require.NoError(t, err)
+	require.Len(t, byGenre.JSON200.Items, 1)
+	require.Equal(t, first.Id, byGenre.JSON200.Items[0].Id)
+
+	byTitle, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
+		XAccountID: account,
+		Sort:       sortPointer(publicapi.Title),
+		Order:      orderPointer(publicapi.Asc),
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, byTitle.JSON200.Total)
+	require.Equal(t, "Интерстеллар", byTitle.JSON200.Items[0].Title)
+	require.Equal(t, "Матрица", byTitle.JSON200.Items[1].Title)
+	require.Equal(t, "Начало", byTitle.JSON200.Items[2].Title)
+
+	paged, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
+		XAccountID: account,
+		Limit:      intPointer(2),
+		Offset:     intPointer(1),
+	})
+	require.NoError(t, err)
+	require.Len(t, paged.JSON200.Items, 2)
+	require.Equal(t, 3, paged.JSON200.Total)
+
+	invalidSort, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
+		XAccountID: account,
+		Sort:       sortPointer("bogus"),
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusBadRequest, invalidSort.StatusCode())
+
+	require.Equal(t, third.Id, byTitle.JSON200.Items[0].Id)
+}
+
+func TestInternalGetMovie(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+	movie := addMovie(t, client, account, "Матрица")
+
+	info, err := grpcClient(t).GetMovie(t.Context(), &internalapi.GetMovieRequest{
+		MovieID:   movie.Id.String(),
+		AccountID: account.String(),
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Матрица", info.Title)
+	require.Equal(t, "planned", info.Status)
+
+	_, err = grpcClient(t).GetMovie(t.Context(), &internalapi.GetMovieRequest{
+		MovieID:   movie.Id.String(),
+		AccountID: accountID().String(),
+	})
+	require.Equal(t, codes.NotFound, grpcCode(err))
 }

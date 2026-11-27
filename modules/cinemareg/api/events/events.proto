@@ -3,7 +3,57 @@ package cinemaregEvents;
 
 option go_package = "/.;cinemaregevents";
 
-message Echo {
-  string ID = 1;
-  string Body = 2;
+message MovieAdded {
+  string MovieID = 1;
+  string AccountID = 2;
+  string Title = 3;
+  string Status = 4;
+}
+
+message MovieUpdated {
+  string MovieID = 1;
+  string AccountID = 2;
+  string Status = 3;
+}
+
+message MovieRated {
+  string MovieID = 1;
+  string AccountID = 2;
+  int32 Rating = 3;
+}
+
+message MovieRemoved {
+  string MovieID = 1;
+  string AccountID = 2;
+}
+
+message NoteAdded {
+  string MovieID = 1;
+  string AccountID = 2;
+  string NoteID = 3;
+}
+
+message NoteUpdated {
+  string MovieID = 1;
+  string AccountID = 2;
+  string NoteID = 3;
+}
+
+message NoteRemoved {
+  string MovieID = 1;
+  string AccountID = 2;
+  string NoteID = 3;
+}
+
+message WatchLinkAdded {
+  string MovieID = 1;
+  string AccountID = 2;
+  string WatchLinkID = 3;
+  string URL = 4;
+}
+
+message WatchLinkRemoved {
+  string MovieID = 1;
+  string AccountID = 2;
+  string WatchLinkID = 3;
 }

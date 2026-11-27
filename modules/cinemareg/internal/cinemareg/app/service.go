@@ -6,23 +6,25 @@ import (
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/uow"
 
-	domainevent "github.com/distributed-programming-2026/lib/event"
+	"github.com/pkg/errors"
 
 	"cinemareg/internal/cinemareg/domain"
-	"cinemareg/internal/cinemareg/infra/mysql"
+	"cinemareg/internal/cinemareg/domain/model"
+	domainservice "cinemareg/internal/cinemareg/domain/service"
+	inframysql "cinemareg/internal/cinemareg/infra/mysql"
 )
 
 type DispatcherFactory interface {
-	NewDispatcher(ctx context.Context) domainevent.Dispatcher
+	NewEventDispatcher(ctx context.Context) domainservice.EventDispatcher
 }
 
 type Service struct {
-	unit              uow.UnitOfWorkWithRepositoryProvider[*mysql.RepositoryProvider]
+	unit              uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider]
 	dispatcherFactory DispatcherFactory
 }
 
 func NewService(
-	unit uow.UnitOfWorkWithRepositoryProvider[*mysql.RepositoryProvider],
+	unit uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider],
 	dispatcherFactory DispatcherFactory,
 ) *Service {
 	return &Service{
@@ -31,20 +33,110 @@ func NewService(
 	}
 }
 
-func (s *Service) Echo(ctx context.Context, body string) (uuid.UUID, error) {
-	var id uuid.UUID
-	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *mysql.RepositoryProvider) error {
-		svc := domain.NewEchoService(
-			provider.Echo(ctx),
-			s.dispatcherFactory.NewDispatcher(ctx),
-		)
-
+func (s *Service) AddMovie(ctx context.Context, input AddMovieInput) (MovieData, error) {
+	status := model.StatusPlanned
+	if input.Status != "" {
+		parsed, err := model.ParseStatus(input.Status)
+		if err != nil {
+			return MovieData{}, errors.WithStack(domain.ErrInvalidMovie)
+		}
+		status = parsed
+	}
+	var movie model.Movie
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
 		var err error
-		id, err = svc.Echo(body)
+		movie, err = svc.Add(
+			ctx,
+			input.AccountID,
+			input.Title, input.OriginalTitle, input.Year, input.Genres,
+			input.Director, input.Description, input.PosterURL, input.ExternalID,
+			status,
+		)
 		return err
 	})
 	if err != nil {
-		return uuid.Nil(), err
+		return MovieData{}, err
 	}
-	return id, nil
+	return toMovieData(movie), nil
+}
+
+func (s *Service) UpdateMovie(ctx context.Context, input UpdateMovieInput) (MovieData, error) {
+	status := model.Status("")
+	if input.Status != "" {
+		parsed, err := model.ParseStatus(input.Status)
+		if err != nil {
+			return MovieData{}, errors.WithStack(domain.ErrInvalidMovie)
+		}
+		status = parsed
+	}
+	var movie model.Movie
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		var err error
+		movie, err = svc.Update(ctx, input.AccountID, input.MovieID, func(movie *model.Movie) bool {
+			return applyMoviePatch(movie, input, status)
+		})
+		return err
+	})
+	if err != nil {
+		return MovieData{}, err
+	}
+	return toMovieData(movie), nil
+}
+
+func (s *Service) RemoveMovie(ctx context.Context, accountID, movieID uuid.UUID) error {
+	return s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		return svc.Remove(ctx, accountID, movieID)
+	})
+}
+
+func applyMoviePatch(movie *model.Movie, input UpdateMovieInput, status model.Status) bool {
+	changed := false
+	if input.Title != nil && *input.Title != movie.Title() {
+		movie.SetTitle(*input.Title)
+		changed = true
+	}
+	if input.OriginalTitle != nil && *input.OriginalTitle != movie.OriginalTitle() {
+		movie.SetOriginalTitle(*input.OriginalTitle)
+		changed = true
+	}
+	if input.Year != nil && *input.Year != movie.Year() {
+		movie.SetYear(*input.Year)
+		changed = true
+	}
+	if input.Genres != nil && !equalGenres(input.Genres, movie.Genres()) {
+		movie.SetGenres(input.Genres)
+		changed = true
+	}
+	if input.Director != nil && *input.Director != movie.Director() {
+		movie.SetDirector(*input.Director)
+		changed = true
+	}
+	if input.Description != nil && *input.Description != movie.Description() {
+		movie.SetDescription(*input.Description)
+		changed = true
+	}
+	if input.PosterURL != nil && *input.PosterURL != movie.PosterURL() {
+		movie.SetPosterURL(*input.PosterURL)
+		changed = true
+	}
+	if status != "" && status != movie.Status() {
+		movie.SetStatus(status)
+		changed = true
+	}
+	return changed
+}
+
+func equalGenres(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
 }

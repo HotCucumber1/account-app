@@ -3,14 +3,30 @@ package cinemaregInternalAPI;
 
 option go_package = "/.;cinemareginternalapi";
 
+import "google/protobuf/timestamp.proto";
+
 service CinemaregService {
-  rpc Echo(EchoRequest) returns (EchoResponse);
+  rpc GetMovie(GetMovieRequest) returns (MovieInfo);
 }
 
-message EchoRequest {
-  string Body = 1;
+message GetMovieRequest {
+  string MovieID = 1;
+  string AccountID = 2;
 }
 
-message EchoResponse {
-  string OperationID = 1;
+message MovieInfo {
+  string ID = 1;
+  string AccountID = 2;
+  string Title = 3;
+  string OriginalTitle = 4;
+  int32 Year = 5;
+  repeated string Genres = 6;
+  string Director = 7;
+  string Description = 8;
+  string PosterURL = 9;
+  string ExternalID = 10;
+  string Status = 11;
+  int32 Rating = 12;
+  google.protobuf.Timestamp CreatedAt = 13;
+  google.protobuf.Timestamp UpdatedAt = 14;
 }

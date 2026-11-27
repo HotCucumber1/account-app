@@ -1,0 +1,24 @@
+package app
+
+import (
+	"cinemareg/internal/cinemareg/domain/model"
+)
+
+func toMovieData(movie model.Movie) MovieData {
+	return MovieData{
+		ID:            movie.ID(),
+		AccountID:     movie.AccountID(),
+		Title:         movie.Title(),
+		OriginalTitle: movie.OriginalTitle(),
+		Year:          movie.Year(),
+		Genres:        movie.Genres(),
+		Director:      movie.Director(),
+		Description:   movie.Description(),
+		PosterURL:     movie.PosterURL(),
+		ExternalID:    movie.ExternalID(),
+		Status:        string(movie.Status()),
+		Rating:        movie.Rating(),
+		CreatedAt:     movie.CreatedAt(),
+		UpdatedAt:     movie.UpdatedAt(),
+	}
+}

@@ -35,7 +35,7 @@ func eventBinding(conf config.Env) *amqp.BindConfig {
 		QueueName:    conf.AMQP.Queue,
 		ExchangeName: event.DomainExchange().Name,
 		RoutingKeys: []string{
-			appID + ".Echo",
+			"cinemareg.*",
 		},
 	}
 }

@@ -2,10 +2,7 @@ package events
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-
-	cinemaregevents "cinemareg/api/events"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
 )
@@ -21,14 +18,10 @@ func NewHandler(logger *slog.Logger) event.Handler {
 }
 
 func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
-	if envelope.Type() != "Echo" {
-		return fmt.Errorf("unsupported event type %q", envelope.Type())
-	}
-	var echo cinemaregevents.Echo
-	err := envelope.UnmarshalPayload(&echo)
-	if err != nil {
-		return err
-	}
-	h.logger.InfoContext(ctx, "echo received", slog.String("echo_id", echo.ID), slog.String("body", echo.Body))
+	h.logger.InfoContext(ctx, "event received",
+		slog.String("type", envelope.Type()),
+		slog.String("event_id", envelope.ID()),
+		slog.String("producer", envelope.Producer()),
+	)
 	return nil
 }

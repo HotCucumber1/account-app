@@ -5,7 +5,7 @@ import (
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/mysql"
 
-	"cinemareg/internal/cinemareg/domain"
+	"cinemareg/internal/cinemareg/domain/repo"
 	"cinemareg/internal/cinemareg/infra/mysql/repository"
 )
 
@@ -19,6 +19,6 @@ type RepositoryProvider struct {
 	client mysql.ClientContext
 }
 
-func (p *RepositoryProvider) Echo(ctx context.Context) domain.EchoRepository {
-	return repository.NewEchoRepository(ctx, p.client)
+func (p *RepositoryProvider) Movie(ctx context.Context) repo.MovieRepository {
+	return repository.NewMovieRepository(ctx, p.client)
 }

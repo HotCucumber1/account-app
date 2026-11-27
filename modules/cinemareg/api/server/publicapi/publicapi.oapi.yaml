@@ -4,35 +4,325 @@ info:
   title: Cinemareg service public API
   x-api-identifier: cinemaregpublicapi
 paths:
-  /api/public/v1/echo:
+  /api/public/v1/movies:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
     post:
-      operationId: echo
+      operationId: AddMovie
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/echoRequest"
+              $ref: "#/components/schemas/MovieCreate"
       responses:
-        "200":
-          description: OK
+        "201":
+          $ref: "#/components/responses/Movie"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          description: Movie with this external id already exists
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/echoResponseData"
+                $ref: "#/components/schemas/Error"
+    get:
+      operationId: ListMovies
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/WatchStatus"
+        - name: genre
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [ added_at, title, rating ]
+            default: added_at
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [ asc, desc ]
+            default: desc
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Movies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieList"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/public/v1/movies/{movieId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/MovieID"
+    get:
+      operationId: GetMovie
+      responses:
+        "200":
+          $ref: "#/components/responses/Movie"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: UpdateMovie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieUpdate"
+      responses:
+        "200":
+          $ref: "#/components/responses/Movie"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: DeleteMovie
+      responses:
+        "204":
+          description: Movie removed
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
+  parameters:
+    AccountID:
+      name: X-Account-ID
+      in: header
+      required: true
+      description: Authenticated account, set by the API gateway
+      schema:
+        type: string
+        format: uuid
+    MovieID:
+      name: movieId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Movie not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Movie:
+      description: Movie
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Movie"
+
   schemas:
-    echoRequest:
+    Error:
       type: object
       properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+        - code
+        - message
+    WatchStatus:
+      type: string
+      enum: [ planned, watching, watched, dropped ]
+    MovieCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        originalTitle:
+          type: string
+        year:
+          type: integer
+        genres:
+          type: array
+          items:
+            type: string
+        director:
+          type: string
+        description:
+          type: string
+        posterUrl:
+          type: string
+        externalId:
+          type: string
+        status:
+          $ref: "#/components/schemas/WatchStatus"
+      required:
+        - title
+    MovieUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        originalTitle:
+          type: string
+        year:
+          type: integer
+        genres:
+          type: array
+          items:
+            type: string
+        director:
+          type: string
+        description:
+          type: string
+        posterUrl:
+          type: string
+        status:
+          $ref: "#/components/schemas/WatchStatus"
+    Movie:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        originalTitle:
+          type: string
+        year:
+          type: integer
+          nullable: true
+        genres:
+          type: array
+          items:
+            type: string
+        director:
+          type: string
+        description:
+          type: string
+        posterUrl:
+          type: string
+        externalId:
+          type: string
+        status:
+          $ref: "#/components/schemas/WatchStatus"
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 10
+          nullable: true
+        notes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Note"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/WatchLink"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - accountId
+        - title
+        - status
+        - notes
+        - links
+        - createdAt
+        - updatedAt
+    Note:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        movieId:
+          type: string
+          format: uuid
         body:
           type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
       required:
+        - id
+        - movieId
         - body
-    echoResponseData:
+        - createdAt
+        - updatedAt
+    WatchLink:
       type: object
       properties:
-        operationID:
+        id:
           type: string
+          format: uuid
+        movieId:
+          type: string
+          format: uuid
+        url:
+          type: string
+        kind:
+          type: string
+          enum: [ streaming, download, trailer, other ]
+        label:
+          type: string
+        isPrimary:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
       required:
-        - operationID
+        - id
+        - movieId
+        - url
+        - kind
+        - isPrimary
+        - createdAt
+    MovieList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Movie"
+        total:
+          type: integer
+      required:
+        - items
+        - total

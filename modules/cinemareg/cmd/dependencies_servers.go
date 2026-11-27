@@ -10,14 +10,13 @@ import (
 	"github.com/distributed-programming-2026/lib/runtime/http"
 
 	internalapi "cinemareg/api/server/internalapi"
-	"cinemareg/internal/cinemareg/app"
 	"cinemareg/internal/cinemareg/config"
 	internalhandler "cinemareg/internal/cinemareg/infra/handlers/internalapi"
 	publichandler "cinemareg/internal/cinemareg/infra/handlers/public"
 )
 
-func newHTTPServer(logger *slog.Logger, conf config.Env, svc *app.Service) (*http.Server, error) {
-	register, err := publichandler.Register(svc, logger)
+func newHTTPServer(logger *slog.Logger, conf config.Env, s *services) (*http.Server, error) {
+	register, err := publichandler.Register(s.service, s.queryService, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -28,12 +27,12 @@ func newHTTPServer(logger *slog.Logger, conf config.Env, svc *app.Service) (*htt
 	}, register)
 }
 
-func newGRPCServer(logger *slog.Logger, conf config.Env, svc *app.Service) (*grpc.Server, error) {
+func newGRPCServer(logger *slog.Logger, conf config.Env, s *services) (*grpc.Server, error) {
 	return grpc.NewServer(grpc.Config{
 		Address:      conf.GRPC.Address,
 		GraceTimeout: conf.App.GraceTimeout,
 	}, func(server *grpcserver.Server) error {
-		internalapi.RegisterCinemaregServiceServer(server, internalhandler.NewHandler(svc, logger))
+		internalapi.RegisterCinemaregServiceServer(server, internalhandler.NewHandler(s.queryService, logger))
 		reflection.Register(server)
 		return nil
 	})

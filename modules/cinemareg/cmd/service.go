@@ -8,7 +8,6 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 
-	"cinemareg/internal/cinemareg/app"
 	"cinemareg/internal/cinemareg/config"
 	eventinfra "cinemareg/internal/cinemareg/infra/event"
 )
@@ -47,7 +46,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 	}
 
 	dispatcherFactory := eventinfra.NewDispatcherFactory(appID, dispatcher)
-	svc := app.NewService(db.unit, dispatcherFactory)
+	svc := newServices(db, dispatcherFactory)
 	httpServer, err := newHTTPServer(logger, conf, svc)
 	if err != nil {
 		return err
