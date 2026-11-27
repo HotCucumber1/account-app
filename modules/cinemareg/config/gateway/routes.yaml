@@ -10,6 +10,10 @@ routes:
     allowedMethods: [ GET ]
     interceptors:
       - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access
   - pattern: '^/cinemareg/api/public/v1/movies$'
     rewrite:
       old: '^/cinemareg/(.*)$'
@@ -18,6 +22,10 @@ routes:
     allowedMethods: [ GET, POST ]
     interceptors:
       - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access
   - pattern: '^/cinemareg/api/public/v1/movies/[^/]+$'
     rewrite:
       old: '^/cinemareg/(.*)$'
@@ -26,6 +34,10 @@ routes:
     allowedMethods: [ GET, PATCH, DELETE ]
     interceptors:
       - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access
   - pattern: '^/cinemareg/api/public/v1/movies/[^/]+/(notes|links)(/[^/]+)?$'
     rewrite:
       old: '^/cinemareg/(.*)$'
@@ -34,6 +46,10 @@ routes:
     allowedMethods: [ POST, PATCH, DELETE ]
     interceptors:
       - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access
   - pattern: '^/cinemareg/api/public/v1/stats$'
     rewrite:
       old: '^/cinemareg/(.*)$'
@@ -42,3 +58,7 @@ routes:
     allowedMethods: [ GET ]
     interceptors:
       - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access

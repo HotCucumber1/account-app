@@ -1,182 +1,209 @@
 # Cinemareg service
 
-Рабочий пример использования go-sdk и исходник для генератора новых модулей.
+Персональный кинематографический реестр: пользователь ведёт каталог фильмов,
+оценивает их (1–10), пишет заметки, сохраняет ссылки на просмотр и получает
+подсказки по названию из внешнего источника метаданных.
 
 ## Сценарий
 
 ```text
-HTTP / gRPC → app → unit of work → echo + outbox (одна MySQL-транзакция)
-                                             ↓
-                                      relay → RabbitMQ
-                                             ↓
-                              message-handler → inbox → лог
+HTTP / gRPC → app → unit of work → MySQL + outbox (одна транзакция)
+                                          ↓
+                                   relay → RabbitMQ (exchange domain-event)
+                                          ↓
+                          message-handler → inbox → лог (инфраструктура для будущих интеграций)
 ```
 
-HTTP: `POST /api/public/v1/echo` с JSON `{"body":"hello"}`. Ответ:
-`{"operationID":"<uuid>"}`. Пустая строка допустима; поле `body` обязательно.
+- Данные изолированы по владельцу: все операции адресованы аккаунту из заголовка
+  `X-Account-ID`, который выставляет gateway-интерцептор `auth`. Токены сервис не проверяет.
+- Публикация доменных событий — строго через транзакционный outbox (NFR-2); ошибки
+  доставки уходят в DLQ `cinemareg.events.dead` (NFR-3).
+- Идентификаторы — UUID v7, в MySQL хранятся как `BINARY(16)` (NFR-4).
 
-gRPC: `cinemaregInternalAPI.CinemaregService/Echo`, запрос `{"Body":"hello"}`,
-ответ с `OperationID`. Сервер поддерживает reflection:
+## HTTP API (`/cinemareg/api/public/v1`, за gateway)
 
-```sh
-grpcurl -plaintext -d '{"Body":"hello"}' localhost:8081 \
-  cinemaregInternalAPI.CinemaregService/Echo
-```
+| Метод | Путь | Описание |
+|-------|------|----------|
+| `GET` | `/movies/suggest?q=...&limit=` | подсказки из внешнего источника метаданных (пустой список, если провайдер отключён) |
+| `POST` | `/movies` | добавить фильм (`externalId` — предзаполнение из подсказки) |
+| `GET` | `/movies?status=&genre=&q=&min_rating=&sort=&order=&limit=&offset=` | список с фильтрами, сортировкой и пагинацией; ответ `{items, total}` |
+| `GET` | `/movies/{movieId}` | карточка фильма со заметками и ссылками |
+| `PATCH` | `/movies/{movieId}` | редактирование, смена статуса, оценка (`rating`: 1–10 ставит, 0 сбрасывает) |
+| `DELETE` | `/movies/{movieId}` | удалить фильм (физическое удаление + `MovieRemoved`) |
+| `POST` / `PATCH` / `DELETE` | `/movies/{movieId}/notes[/{noteId}]` | заметки |
+| `POST` / `PATCH` / `DELETE` | `/movies/{movieId}/links[/{linkId}]` | ссылки на просмотр; `isPrimary` — основная ссылка (одна на фильм) |
+| `GET` | `/stats?since=` | агрегаты: количество по статусам, средняя оценка, средняя за период |
 
-Событие `cinemaregEvents.Echo` содержит ID echo и исходную строку. SDK добавляет
-envelope с event ID, producer, type, временем и correlation ID. Общий exchange
-`domain-event` находится в `lib/event`; routing key модуля — `cinemareg.Echo`.
+Ошибки — `{code, message}`: `invalid_request` (400), `movie_not_found`,
+`note_not_found`, `watch_link_not_found` (404), `movie_already_exists` (409 —
+повторный `externalId` в каталоге).
+
+Сортировка: `added_at` (по умолчанию `desc`), `title` (по умолчанию `asc`),
+`rating` (`COALESCE(rating, 0)`, по умолчанию `desc`).
+
+## gRPC
+
+`cinemaregInternalAPI.CinemaregService/GetMovie` — карточка фильма по `MovieID`
+и `AccountID` (для будущих интеграций, например уведомлений).
+
+## События
+
+Exchange `domain-event`, routing key `cinemareg.<EventType>`: `MovieAdded`,
+`MovieUpdated`, `MovieRated`, `MovieRemoved`, `NoteAdded`, `NoteUpdated`,
+`NoteRemoved`, `WatchLinkAdded`, `WatchLinkRemoved`. Все события несут
+`MovieID` и `AccountID`.
+
+События `MovieAdded` и `MovieRated` предназначены для модуля `notification`;
+модуль `audit` получает их автоматически (слушает `#`). Сам `cinemareg` в v1
+ничего не потребляет: `message-handler` слушает очередь `cinemareg.events`
+(binding `cinemareg.*`) с inbox-дедупликацией — инфраструктура заложена для
+будущих интеграций (например, `AccountDeleted`).
+
+## Автодополнение метаданных (FR-20…FR-27)
+
+- Провайдер метаданных абстрагирован интерфейсом
+  `domain/service.MetadataProvider` (`Suggest`, `Find`); реализация — TMDB
+  (`infra/metadata/tmdb.go`).
+- Конфигурация: `CINEMAREG_METADATA_PROVIDER` (`tmdb` | `manual` | пусто),
+  `CINEMAREG_METADATA_API_KEY`, `CINEMAREG_METADATA_BASE_URL`,
+  `CINEMAREG_METADATA_TIMEOUT`, `CINEMAREG_METADATA_CACHE_TTL`,
+  `CINEMAREG_METADATA_RATE_PER_SECOND`.
+- Без ключа (или при `manual`) провайдер отключается: `/movies/suggest`
+  возвращает пустой список, добавление фильма работает только с ручным вводом
+  (FR-24), pipeline не зависит от внешнего API.
+- Ключ подставляется через переменные окружения: в `compose.yaml` —
+  `CINEMAREG_METADATA_API_KEY`; для локального запуска:
+  `CINEMAREG_METADATA_PROVIDER=tmdb CINEMAREG_METADATA_API_KEY=... mise run local-up`.
+  Секреты в репозиторий не коммитятся.
+- Выбор подсказки → `POST /movies` с `externalId` (`tmdb:12345`) — поля
+  карточки предзаполняются; всё остаётся редактируемым (FR-25).
+- Если постер не указан, он подбирается по названию (первая подсказка, FR-23).
+- Поисковые запросы кэшируются в памяти (TTL `CACHE_TTL`) и ограничены
+  rate-limit'ом `RATE_PER_SECOND` запросов в секунду (FR-26).
+- Ошибка внешнего API никогда не прерывает операции каталога: enrichment
+  молча пропускается, `suggest` возвращает пустой список (FR-24, NFR-5).
+
+## Интеграция с платформой
+
+- Gateway: `config/gateway/routes.yaml` — `/cinemareg/api/public/v1/...` через
+  `auth-interceptor` и `access-interceptor` (ресурс `module.cinemareg`,
+  действие `access`).
+- RBAC/module-share: как остальные модули платформы. Роль с правом
+  `module.cinemareg` / `access` создаётся администратором через API `access`
+  и выдаётся пользователям/группам; совместный доступ настраивается
+  хореографией `module-share` модулей `access` + `group`, код в `cinemareg`
+  для этого не требуется.
+- `notification`: письма по `MovieAdded` / `MovieRated` (когда модуль добавит
+  шаблоны).
+- `account`: `GetAccountInfo` нужен потребителям событий (например,
+  notification), сам `cinemareg` в v1 к `account` не обращается.
 
 ## Структура
 
-- `cmd`: конфигурация, команды запуска и файлы сборки зависимостей по подсистемам: MySQL, миграции, AMQP, события и серверы.
-- `internal/cinemareg/app`: транзакционная граница через SDK `UnitOfWorkWithRepositoryProvider`.
-- `internal/cinemareg/domain`: echo-модель, бизнес-операция, интерфейс репозитория и payload события; используется нативный пакет `uuid` Go 1.27.
-- `internal/cinemareg/infra/mysql`: repository provider; `repository` содержит реализацию echo-репозитория, `migrations` — миграции модуля.
-- `internal/cinemareg/infra/handlers`: HTTP, gRPC и события.
-- `internal/integration-tests`: инфраструктура, контейнеры и интеграционные проверки.
-- `api`: protobuf/OpenAPI-контракты; generated Go-код исключён из Git.
-- `config/gateway`: маршруты и объявления интерцепторов модуля для общего gateway.
-
-Repository provider хранит транзакционный клиент и выдаёт репозиторий с контекстом
-операции. `app` использует `ExecuteWithRepositoryProvider`; SQL-клиент в него не
-передаётся. Outbox и репозиторий используют один context и один экземпляр UOW.
-
-UUID в таблице `echo` хранится как `BINARY(16)`. В SQL-параметры передаётся
-`uuid.UUID`: MySQL-клиент SDK преобразует его в 16 байт. В HTTP, gRPC и событиях
-ID остаётся строкой.
-
-## Пример интерцептора gateway
-
-`internal/cinemareg/infra/handlers/gateway` реализует gRPC API интерцептора через
-`lib/gateway/interceptor` и регистрируется на сервере
-модуля (`8081`) вместе с internal API. `config/gateway/interceptor.yaml` объявляет
-интерцептор, а `routes.yaml` подключает его к маршруту `/cinemareg/api/...`.
-`local-up` автоматически собирает оба файла в конфигурацию gateway.
-
-Пример показывает три решения:
-
-- `requestHeaders`: устанавливает `X-Demo-Request-ID` из `context.requestId`, заменяя значение клиента.
-- `responseHeaders`: добавляет `X-Demo-Interceptor: cinemareg` в ответ backend.
-- `requestHeaders` с `X-Demo-Deny: true`: возвращает JSON с HTTP `403` через `immediateResponse`; backend и response-фаза не вызываются.
-
-Это демонстрация API. Проверку заголовка `X-Demo-Deny` следует заменить политикой
-приложения, если нужна авторизация или другая бизнес-проверка.
-
-После `mise run local-up`:
-
-```sh
-curl -i -X POST localhost/cinemareg/api/public/v1/echo \
-  -H 'Content-Type: application/json' -d '{"body":"through gateway"}'
-curl -i -X POST localhost/cinemareg/api/public/v1/echo \
-  -H 'Content-Type: application/json' -H 'X-Demo-Deny: true' -d '{"body":"denied"}'
+```text
+api/events/events.proto                доменные события (package cinemaregEvents)
+api/server/internalapi/internalapi.proto  внутренний gRPC
+api/server/publicapi/publicapi.oapi.yaml  публичный HTTP-контракт
+cmd/                                   service (HTTP+gRPC+relay) и message-handler
+internal/cinemareg/app/                сценарии использования, входы/выходы
+internal/cinemareg/domain/             модель (movie, note, watch_link), события, репозитории, сервисы
+internal/cinemareg/infra/mysql/        репозитории, запросы, миграции
+internal/cinemareg/infra/event/        маппинг доменных событий → proto
+internal/cinemareg/infra/metadata/     TMDB-клиент, кэш, rate-limit
+internal/cinemareg/infra/handlers/     public (HTTP), internalapi (gRPC), events (inbox)
+internal/integration-tests/            testcontainers: MySQL + RabbitMQ + бинарники
+config/gateway/routes.yaml             маршрут gateway
+docker/mysql/init.sql                  создание БД и пользователя
 ```
-
-Первый ответ содержит `X-Demo-Interceptor: cinemareg`, второй — `403`.
-Для отключения примера удалите `interceptors` у маршрута. При обращении к HTTP
-порту модуля напрямую интерцептор не вызывается.
-
-## Запуск
-
-Из корня репозитория:
-
-```sh
-mise run local-up
-```
-
-Корневой mise автоматически подключает модульный `compose.yaml`, собирает бинарник
-и поднимает сервис и consumer в контейнерах.
-
-Конфиги из `config/gateway/` автоматически собираются вместе с конфигами
-остальных модулей при `local-up`. Общие настройки gateway находятся в корневом
-`config/gateway/`. Маршрут `/cinemareg/api/...` проксируется на
-`cinemareg-service:8082`, удаляя префикс `/cinemareg`:
-
-```sh
-curl -X POST localhost/cinemareg/api/public/v1/echo \
-  -H 'Content-Type: application/json' -d '{"body":"hello"}'
-```
-
-После изменения конфигов повторите `mise run local-up` для перезапуска gateway.
-
-Бинарник поддерживает `service` (по умолчанию) и `message-handler`.
-`service` запускает HTTP, gRPC и relay. `message-handler` запускает consumer
-и HTTP `/healthz`. Health endpoint отвечает 204 и проверяет liveness.
 
 ## Конфигурация
 
-| Переменная | Значение по умолчанию |
-| --- | --- |
-| `CINEMAREG_APP_DEBUG` | `false` |
-| `CINEMAREG_APP_GRACE_TIMEOUT` | `30s` |
-| `CINEMAREG_HTTP_ADDRESS` | `:8082` |
-| `CINEMAREG_GRPC_ADDRESS` | `:8081` |
-| `CINEMAREG_MYSQL_ADDRESS` | `localhost:3306` |
-| `CINEMAREG_MYSQL_DATABASE` | `cinemareg` |
-| `CINEMAREG_MYSQL_USER` | `cinemareg` |
-| `CINEMAREG_MYSQL_PASSWORD` | `cinemareg` |
-| `CINEMAREG_MYSQL_MAX_CONNECTIONS` | `10` |
-| `CINEMAREG_MYSQL_CONNECTION_MAX_LIFETIME` | `30m` |
-| `CINEMAREG_MYSQL_CONNECTION_MAX_IDLE_TIME` | `5m` |
-| `CINEMAREG_MYSQL_CONNECT_TIMEOUT` | `5s` |
-| `CINEMAREG_MYSQL_READ_TIMEOUT` | `10s` |
-| `CINEMAREG_MYSQL_WRITE_TIMEOUT` | `10s` |
-| `CINEMAREG_AMQP_URL` | `amqp://local:local@localhost:5672/` |
-| `CINEMAREG_AMQP_QUEUE` | `cinemareg.echo` |
-| `CINEMAREG_AMQP_CONNECT_TIMEOUT` | `5s` |
-| `CINEMAREG_AMQP_PREFETCH_COUNT` | `10` |
-| `CINEMAREG_RELAY_INTERVAL` | `1s` |
-| `CINEMAREG_RELAY_BATCH_SIZE` | `100` |
-| `CINEMAREG_RELAY_PUBLISH_TIMEOUT` | `10s` |
-| `CINEMAREG_RELAY_LOCK_TIMEOUT` | `1s` |
+Префикс `CINEMAREG_`: стандартные `MYSQL_*`, `AMQP_*` (`AMQP_QUEUE` —
+`cinemareg.events`), `RELAY_*`, `HTTP_ADDRESS` (`:8082`), `GRPC_ADDRESS`
+(`:8081`), плюс `METADATA_*` (см. выше).
 
-DSN формируется рядом с connector через `mysqldriver.Config.FormatDSN()`;
-`parseTime` и `utf8mb4` включаются там же. `--debug` также включает подробные логи.
-Новые модули используют свой env-префикс.
-
-## Миграции и сборка
-
-```sh
-mise run //modules/cinemareg:generate-migration "Create a new table"
-mise run //modules/cinemareg:build
-```
-
-Генератор создаёт и регистрирует новую миграцию. Реализуйте `Up`: начальная
-заглушка возвращает ошибку. Обе команды сервиса применяют все таргеты миграций:
-модуль, outbox и inbox.
-
-`build` генерирует контракты и локально собирает Linux-бинарник `dist/cinemareg`.
-Dockerfile только копирует его в образ. Для нативного запуска используйте задачу
-`run`, для выбора архитектуры Linux-сборки — `GOARCH`.
-
-## Гарантии
-
-Успех API означает commit echo и outbox. Ошибка внутри транзакции откатывает обе
-записи. Повторный API-запрос создаёт новый echo.
-
-Оба процесса объявляют durable-очередь. Relay использует publisher confirms и
-повторяет неудавшиеся публикации. API сохраняет операции при потере RabbitMQ
-после запуска; backlog отправляется после восстановления соединения. Ошибка
-подключения при первоначальном запуске останавливает процесс.
-
-Доставка at-least-once. Inbox подавляет повторную обработку зафиксированных
-`(consumer, event_id)`. Логирование не атомарно с commit inbox: при сбое возможен
-повторный лог. Ошибки consumer и невалидные события попадают в `<queue>.dead`
-через общий exchange `domain-event.dead`. Автоматический retry consumer не включён.
-
-HTTP и gRPC принудительно закрываются после grace timeout и возвращают ошибку,
-для которой `errors.Is(err, context.DeadlineExceeded)` истинно.
-Очистка outbox/inbox через SDK `Cleanup` в пример не входит.
-
-## Проверки
+## Команды
 
 ```sh
 mise run //modules/cinemareg:all
+mise run //modules/cinemareg:generate
+mise run //modules/cinemareg:test
 mise run //modules/cinemareg:integration-tests
+mise run //modules/cinemareg:generate-migration "Описание"
 ```
 
-Интеграционные тесты проверяют HTTP и gRPC API, запись события в outbox,
-обработку через inbox, повторную доставку и некорректные HTTP-запросы.
-Задача mise собирает Linux-бинарник и Docker-образ. Testcontainers запускает
-сервис и consumer из этого образа вместе с MySQL и RabbitMQ в отдельной сети.
-Тестовый MySQL-пароль содержит специальные символы для проверки DSN.
+## Принятые решения
+
+1. **Удаление фильма** — физическое (`DELETE FROM movie`, каскадно заметки и
+   ссылки удаляются приложением); событие `MovieRemoved` публикуется в любом
+   случае (FR-5). Tombstone не использован — история не требуется в v1.
+2. **Список фильмов** возвращает `{items, total}` (а не голый массив) — total
+   нужен для пагинации на клиенте (FR-6).
+3. **PATCH-семантика**: отсутствующее поле = «не менять»; пустая строка, `0`
+   или пустой массив = «очистить» (в OpenAPI `null` и отсутствие поля
+   неразличимы для oapi-codegen). Оценка: 1–10 ставит (событие `MovieRated`),
+   0 сбрасывает (событие `MovieUpdated`).
+4. **Сортировка** `rating` использует `COALESCE(rating, 0)` — фильмы без оценки
+   сортируются как 0. Направление по умолчанию: `added_at`/`rating` — `desc`,
+   `title` — `asc`.
+5. **Заметки и ссылки** удаляются вместе с фильмом в одной транзакции; при
+   `isPrimary = true` предыдущая основная ссылка фильма сбрасывается.
+6. **События `WatchLinkUpdated`/`NoteUpdated`**: обновление заметки публикует
+   `NoteUpdated`; обновление ссылки события не публикует (в спеке определены
+   только `WatchLinkAdded`/`WatchLinkRemoved`).
+7. **Статистика**: `averageRatingSince` считается по `updated_at` фильма
+   (отдельной истории оценок нет — backlog); без параметра `since` поле
+   возвращается как `null`.
+8. **Метаданные**: реализован провайдер TMDB (v3 API), `externalId` в формате
+   `tmdb:<id>`. Список жанров TMDB (genre_ids → названия) захардкожен.
+   Провайдер без API-ключа отключается (nil) — фолбэк «только ручной ввод».
+   Кэш — в памяти процесса (TTL), rate-limit — скользящее окно; этого достаточно
+   для v1 и не добавляет внешних зависимостей.
+9. **Enrichment** выполняется до транзакции MySQL: внешние вызовы не удерживают
+   соединение/транзакцию (NFR-5). При `externalId` дозаполняются только пустые
+   поля, без него — только постер по названию (FR-23).
+10. **RBAC**: маршруты защищены `access-interceptor` с `resource:
+    module.cinemareg`, `action: access`. Роли/права и module-share создаются
+    через API модуля `access` (как для других модулей); в `cinemareg` нет
+    собственного кода RBAC. Чтение чужого каталога в v1 не реализовано — записи
+    всегда адресованы владельцу `X-Account-ID` (FR-19: шаринг открывает доступ
+    к модулю через gateway, а не к чужим записям).
+11. **Внутренний gRPC** — только `GetMovie` (read-only) для будущих интеграций;
+    расширяется по мере необходимости.
+12. **Порты**: стандартные `8081` (gRPC), `8082` (HTTP), healthz на `8082` (как
+    в других модулях); переопределяются `CINEMAREG_GRPC_PORT`/`CINEMAREG_HTTP_PORT`.
+
+## Отложено (backlog)
+
+- История оценок (сейчас хранится только текущая).
+- Встроенный плеер и загрузка постеров через `storage` (v1 — только URL).
+- Реакция на `AccountDeleted` (каскадная очистка каталога) — inbox-инфраструктура готова.
+- Импорт из Kinopoisk/IMDb/Letterboxd, рекомендательные подсказки из `planned`.
+- `message-handler` с бизнес-логикой (сейчас только inbox-дедупликация и лог).
+- Постраничный курсор вместо offset, кэш подсказок в Redis.
+
+## Итоговый отчёт (автономная реализация)
+
+**Статус этапов** — все этапы §9 выполнены, полный цикл проверок после каждого:
+
+| Этап | Содержание | Проверки |
+|------|-----------|----------|
+| M0 | каркас `generate-module`, схема БД (movie/note/watch_link), миграция, healthz, маршрут gateway, конфигурация портов | generate/modules/build/test/lint/integration-tests — зелёные |
+| M1 | CRUD фильмов, статусы, фильтры/сортировка/пагинация, события `Movie*` через outbox, unit-тесты домена | зелёные |
+| M2 | рейтинг 1–10, заметки, FULLTEXT-поиск (title/description + body заметок), `/stats` | зелёные |
+| M3 | CRUD ссылок, primary-ссылка | зелёные |
+| M4 | `/movies/suggest`, TMDB-провайдер, кэш, rate-limit, enrichment, фолбэк без ключа | зелёные |
+| M5 | RBAC-ресурс `module.cinemareg` в gateway, события для notification, integration-тесты (testcontainers) | зелёные |
+
+**Проверки**: `mise run //modules/cinemareg:generate` / `:modules` / `:build` /
+`:test` (unit-тесты домена и app-слоя) / `:lint` (golangci-lint, 0 issues) /
+`:integration-tests` (testcontainers: MySQL 8.4 + RabbitMQ 4.1 + бинарники
+`service` и `message-handler`, 9 тестов) — все зелёные.
+
+**Отложено по внешним причинам**: `mise run local-up` целиком не прогонялся
+автоматически (полная среда со всеми модулями и сборкой frontend); маршрут
+gateway и конфигурация модуля проверены синтаксически и соответствуют
+конвенциям других модулей — проверить вручную: `mise run local-up`, затем
+`curl localhost/cinemareg/api/public/v1/movies -H 'X-Account-ID: <uuid>'`.
+Реальный ключ TMDB не доступен — провайдер работает в режиме фолбэка (FR-24),
+для включения подставьте `CINEMAREG_METADATA_API_KEY` в окружение.

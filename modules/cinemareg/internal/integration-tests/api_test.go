@@ -2,6 +2,7 @@ package integration_tests
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -48,12 +49,19 @@ func TestAddAndListMovies(t *testing.T) {
 	require.Nil(t, movie.Rating)
 	require.False(t, movie.CreatedAt.IsZero())
 
-	_, created := testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.MovieAdded) bool {
+	envelope, created := testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.MovieAdded) bool {
 		return e.MovieID == movie.Id.String()
 	})
 	require.Equal(t, account.String(), created.AccountID)
 	require.Equal(t, "Матрица", created.Title)
 	require.Equal(t, "planned", created.Status)
+	require.Equal(t, "cinemareg", envelope.Producer())
+
+	// message-handler забирает событие из очереди в inbox (at-least-once).
+	testenv.Eventually(t, func() bool {
+		return strings.Contains(env.App("cinemareg").Logs.String(), "event received") &&
+			strings.Contains(env.App("cinemareg").Logs.String(), envelope.ID())
+	})
 
 	list, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{XAccountID: account})
 	require.NoError(t, err)
