@@ -97,6 +97,25 @@ type UpdateNoteInput struct {
 	Body      string
 }
 
+type AddWatchLinkInput struct {
+	AccountID uuid.UUID
+	MovieID   uuid.UUID
+	URL       string
+	Kind      string
+	Label     string
+	IsPrimary bool
+}
+
+type UpdateWatchLinkInput struct {
+	AccountID uuid.UUID
+	MovieID   uuid.UUID
+	LinkID    uuid.UUID
+	URL       *string
+	Kind      string
+	Label     *string
+	IsPrimary *bool
+}
+
 type CatalogStats struct {
 	Total              int
 	Planned            int

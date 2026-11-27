@@ -144,6 +144,66 @@ func (s *Service) RemoveNote(ctx context.Context, accountID, movieID, noteID uui
 	})
 }
 
+func (s *Service) AddWatchLink(ctx context.Context, input AddWatchLinkInput) (WatchLinkData, error) {
+	var link model.WatchLink
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewWatchLinkService(provider.WatchLink(ctx), provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		var err error
+		link, err = svc.Add(ctx, input.AccountID, input.MovieID, input.URL, input.Kind, input.Label, input.IsPrimary)
+		return err
+	})
+	if err != nil {
+		return WatchLinkData{}, err
+	}
+	return toWatchLinkData(link), nil
+}
+
+func (s *Service) UpdateWatchLink(ctx context.Context, input UpdateWatchLinkInput) (WatchLinkData, error) {
+	var link model.WatchLink
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewWatchLinkService(provider.WatchLink(ctx), provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		var err error
+		link, err = svc.Update(ctx, input.AccountID, input.MovieID, input.LinkID, func(link *model.WatchLink) (bool, error) {
+			changed := false
+			if input.URL != nil && *input.URL != link.URL() {
+				link.SetURL(*input.URL)
+				changed = true
+			}
+			if input.Kind != "" {
+				kind, err := model.ParseLinkKind(input.Kind)
+				if err != nil {
+					return false, err
+				}
+				if kind != link.Kind() {
+					link.SetKind(kind)
+					changed = true
+				}
+			}
+			if input.Label != nil && *input.Label != link.Label() {
+				link.SetLabel(*input.Label)
+				changed = true
+			}
+			if input.IsPrimary != nil && *input.IsPrimary != link.IsPrimary() {
+				link.SetPrimary(*input.IsPrimary)
+				changed = true
+			}
+			return changed, nil
+		})
+		return err
+	})
+	if err != nil {
+		return WatchLinkData{}, err
+	}
+	return toWatchLinkData(link), nil
+}
+
+func (s *Service) RemoveWatchLink(ctx context.Context, accountID, movieID, linkID uuid.UUID) error {
+	return s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewWatchLinkService(provider.WatchLink(ctx), provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		return svc.Remove(ctx, accountID, movieID, linkID)
+	})
+}
+
 func (s *Service) RemoveMovie(ctx context.Context, accountID, movieID uuid.UUID) error {
 	return s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
 		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))

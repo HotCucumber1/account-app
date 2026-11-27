@@ -26,3 +26,7 @@ func (p *RepositoryProvider) Movie(ctx context.Context) repo.MovieRepository {
 func (p *RepositoryProvider) Note(ctx context.Context) repo.NoteRepository {
 	return repository.NewNoteRepository(ctx, p.client)
 }
+
+func (p *RepositoryProvider) WatchLink(ctx context.Context) repo.WatchLinkRepository {
+	return repository.NewWatchLinkRepository(ctx, p.client)
+}

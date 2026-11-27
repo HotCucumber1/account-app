@@ -32,3 +32,15 @@ func toNoteData(note model.Note) NoteData {
 		UpdatedAt: note.UpdatedAt(),
 	}
 }
+
+func toWatchLinkData(link model.WatchLink) WatchLinkData {
+	return WatchLinkData{
+		ID:        link.ID(),
+		MovieID:   link.MovieID(),
+		URL:       link.URL(),
+		Kind:      string(link.Kind()),
+		Label:     link.Label(),
+		IsPrimary: link.IsPrimary(),
+		CreatedAt: link.CreatedAt(),
+	}
+}

@@ -42,6 +42,10 @@ func intPointer(value int) *int {
 	return &value
 }
 
+func boolPointer(value bool) *bool {
+	return &value
+}
+
 func grpcCode(err error) codes.Code {
 	return status.Code(err)
 }

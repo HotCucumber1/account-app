@@ -161,6 +161,52 @@ paths:
           description: Note removed
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/public/v1/movies/{movieId}/links:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/MovieID"
+    post:
+      operationId: AddWatchLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchLinkCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/WatchLink"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/v1/movies/{movieId}/links/{linkId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/MovieID"
+      - $ref: "#/components/parameters/WatchLinkID"
+    patch:
+      operationId: UpdateWatchLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchLinkUpdate"
+      responses:
+        "200":
+          $ref: "#/components/responses/WatchLink"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: DeleteWatchLink
+      responses:
+        "204":
+          description: Watch link removed
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/public/v1/stats:
     parameters:
       - $ref: "#/components/parameters/AccountID"
@@ -206,6 +252,13 @@ components:
       schema:
         type: string
         format: uuid
+    WatchLinkID:
+      name: linkId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
 
   responses:
     Error:
@@ -232,6 +285,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Note"
+    WatchLink:
+      description: Watch link
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/WatchLink"
 
   schemas:
     Error:
@@ -409,6 +468,40 @@ components:
         - kind
         - isPrimary
         - createdAt
+    WatchLinkCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        kind:
+          type: string
+          enum: [ streaming, download, trailer, other ]
+          default: streaming
+        label:
+          type: string
+          maxLength: 255
+        isPrimary:
+          type: boolean
+          default: false
+      required:
+        - url
+    WatchLinkUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        kind:
+          type: string
+          enum: [ streaming, download, trailer, other ]
+        label:
+          type: string
+          maxLength: 255
+        isPrimary:
+          type: boolean
     NoteCreate:
       type: object
       additionalProperties: false

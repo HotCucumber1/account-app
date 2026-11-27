@@ -74,10 +74,14 @@ func (s *movieQueryService) GetMovie(ctx context.Context, accountID, movieID uui
 		if err != nil {
 			return app.MovieDetails{}, err
 		}
+		links, err := s.movieLinks(ctx, client, movieID)
+		if err != nil {
+			return app.MovieDetails{}, err
+		}
 		return app.MovieDetails{
 			MovieData: movie,
 			Notes:     notes,
-			Links:     []app.WatchLinkData{},
+			Links:     links,
 		}, nil
 	})
 }
@@ -292,4 +296,38 @@ type noteRow struct {
 	Body      string      `db:"body"`
 	CreatedAt time.Time   `db:"created_at"`
 	UpdatedAt time.Time   `db:"updated_at"`
+}
+
+func (s *movieQueryService) movieLinks(ctx context.Context, client mysql.ClientContext, movieID uuid.UUID) ([]app.WatchLinkData, error) {
+	var rows []watchLinkRow
+	err := client.SelectContext(ctx, "movie.links", &rows, `
+SELECT id, movie_id, account_id, url, kind, label, is_primary, created_at
+FROM watch_link WHERE movie_id = ? ORDER BY is_primary DESC, created_at`, dbuuid.From(movieID))
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	links := make([]app.WatchLinkData, 0, len(rows))
+	for _, row := range rows {
+		links = append(links, app.WatchLinkData{
+			ID:        row.ID.UUID(),
+			MovieID:   row.MovieID.UUID(),
+			URL:       row.URL,
+			Kind:      row.Kind,
+			Label:     row.Label,
+			IsPrimary: row.IsPrimary,
+			CreatedAt: row.CreatedAt,
+		})
+	}
+	return links, nil
+}
+
+type watchLinkRow struct {
+	ID        dbuuid.UUID `db:"id"`
+	MovieID   dbuuid.UUID `db:"movie_id"`
+	AccountID dbuuid.UUID `db:"account_id"`
+	URL       string      `db:"url"`
+	Kind      string      `db:"kind"`
+	Label     string      `db:"label"`
+	IsPrimary bool        `db:"is_primary"`
+	CreatedAt time.Time   `db:"created_at"`
 }

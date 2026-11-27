@@ -172,6 +172,74 @@ func (h *handler) DeleteNote(ctx context.Context, req publicapi.DeleteNoteReques
 	return publicapi.DeleteNote204Response{}, nil
 }
 
+func (h *handler) AddWatchLink(ctx context.Context, req publicapi.AddWatchLinkRequestObject) (publicapi.AddWatchLinkResponseObject, error) {
+	kind := ""
+	if req.Body.Kind != nil {
+		kind = string(*req.Body.Kind)
+	}
+	isPrimary := false
+	if req.Body.IsPrimary != nil {
+		isPrimary = *req.Body.IsPrimary
+	}
+	link, err := h.service.AddWatchLink(ctx, app.AddWatchLinkInput{
+		AccountID: uuid.UUID(req.Params.XAccountID),
+		MovieID:   uuid.UUID(req.MovieId),
+		URL:       req.Body.Url,
+		Kind:      kind,
+		Label:     valueOrEmpty(req.Body.Label),
+		IsPrimary: isPrimary,
+	})
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.AddWatchLink404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrInvalidWatchLink):
+		return publicapi.AddWatchLink400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.AddWatchLink201JSONResponse{WatchLinkJSONResponse: toWatchLinkResponse(link)}, nil
+}
+
+func (h *handler) UpdateWatchLink(ctx context.Context, req publicapi.UpdateWatchLinkRequestObject) (publicapi.UpdateWatchLinkResponseObject, error) {
+	kind := ""
+	if req.Body.Kind != nil {
+		kind = string(*req.Body.Kind)
+	}
+	link, err := h.service.UpdateWatchLink(ctx, app.UpdateWatchLinkInput{
+		AccountID: uuid.UUID(req.Params.XAccountID),
+		MovieID:   uuid.UUID(req.MovieId),
+		LinkID:    uuid.UUID(req.LinkId),
+		URL:       req.Body.Url,
+		Kind:      kind,
+		Label:     req.Body.Label,
+		IsPrimary: req.Body.IsPrimary,
+	})
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.UpdateWatchLink404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrWatchLinkNotFound):
+		return publicapi.UpdateWatchLink404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("watch_link_not_found", err))}, nil
+	case errors.Is(err, domain.ErrInvalidWatchLink):
+		return publicapi.UpdateWatchLink400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.UpdateWatchLink200JSONResponse{WatchLinkJSONResponse: toWatchLinkResponse(link)}, nil
+}
+
+func (h *handler) DeleteWatchLink(ctx context.Context, req publicapi.DeleteWatchLinkRequestObject) (publicapi.DeleteWatchLinkResponseObject, error) {
+	err := h.service.RemoveWatchLink(ctx, uuid.UUID(req.Params.XAccountID), uuid.UUID(req.MovieId), uuid.UUID(req.LinkId))
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.DeleteWatchLink404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrWatchLinkNotFound):
+		return publicapi.DeleteWatchLink404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("watch_link_not_found", err))}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.DeleteWatchLink204Response{}, nil
+}
+
 func (h *handler) GetCatalogStats(ctx context.Context, req publicapi.GetCatalogStatsRequestObject) (publicapi.GetCatalogStatsResponseObject, error) {
 	stats, err := h.queryService.GetStats(ctx, uuid.UUID(req.Params.XAccountID), req.Params.Since)
 	if err != nil {
@@ -306,6 +374,18 @@ func toNoteResponse(note app.NoteData) publicapi.NoteJSONResponse {
 		Body:      note.Body,
 		CreatedAt: note.CreatedAt,
 		UpdatedAt: note.UpdatedAt,
+	}
+}
+
+func toWatchLinkResponse(link app.WatchLinkData) publicapi.WatchLinkJSONResponse {
+	return publicapi.WatchLinkJSONResponse{
+		Id:        openapitypes.UUID(link.ID),
+		MovieId:   openapitypes.UUID(link.MovieID),
+		Url:       link.URL,
+		Kind:      publicapi.WatchLinkKind(link.Kind),
+		Label:     stringPointer(link.Label),
+		IsPrimary: link.IsPrimary,
+		CreatedAt: link.CreatedAt,
 	}
 }
 

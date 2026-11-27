@@ -373,3 +373,69 @@ func TestFulltextSearch(t *testing.T) {
 	require.Len(t, byMinRating.JSON200.Items, 1)
 	require.Equal(t, inception.Id, byMinRating.JSON200.Items[0].Id)
 }
+
+func TestWatchLinks(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+	movie := addMovie(t, client, account, "Матрица")
+
+	primaryKind := publicapi.WatchLinkCreateKindStreaming
+	created, err := client.AddWatchLinkWithResponse(t.Context(), movie.Id, &publicapi.AddWatchLinkParams{XAccountID: account},
+		publicapi.AddWatchLinkJSONRequestBody{
+			Url:       "https://kino.example/matrix",
+			Kind:      &primaryKind,
+			Label:     genrePointer("Kino Example"),
+			IsPrimary: boolPointer(true),
+		})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, created.StatusCode(), string(created.Body))
+	require.True(t, created.JSON201.IsPrimary)
+	require.Equal(t, publicapi.WatchLinkKindStreaming, created.JSON201.Kind)
+
+	testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.WatchLinkAdded) bool {
+		return e.WatchLinkID == created.JSON201.Id.String() && e.URL == "https://kino.example/matrix"
+	})
+
+	trailerKind := publicapi.WatchLinkCreateKindTrailer
+	second, err := client.AddWatchLinkWithResponse(t.Context(), movie.Id, &publicapi.AddWatchLinkParams{XAccountID: account},
+		publicapi.AddWatchLinkJSONRequestBody{Url: "https://trailer.example/matrix", Kind: &trailerKind})
+	require.NoError(t, err)
+	require.False(t, second.JSON201.IsPrimary)
+
+	fetched, err := client.GetMovieWithResponse(t.Context(), movie.Id, &publicapi.GetMovieParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Len(t, fetched.JSON200.Links, 2)
+	require.True(t, fetched.JSON200.Links[0].IsPrimary)
+
+	primary := true
+	updated, err := client.UpdateWatchLinkWithResponse(t.Context(), movie.Id, second.JSON201.Id, &publicapi.UpdateWatchLinkParams{XAccountID: account},
+		publicapi.UpdateWatchLinkJSONRequestBody{IsPrimary: &primary})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, updated.StatusCode(), string(updated.Body))
+	require.True(t, updated.JSON200.IsPrimary)
+
+	fetched, err = client.GetMovieWithResponse(t.Context(), movie.Id, &publicapi.GetMovieParams{XAccountID: account})
+	require.NoError(t, err)
+	for _, link := range fetched.JSON200.Links {
+		expectedPrimary := link.Id == second.JSON201.Id
+		require.Equal(t, expectedPrimary, link.IsPrimary)
+	}
+
+	removed, err := client.DeleteWatchLinkWithResponse(t.Context(), movie.Id, second.JSON201.Id, &publicapi.DeleteWatchLinkParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, removed.StatusCode())
+
+	testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.WatchLinkRemoved) bool {
+		return e.WatchLinkID == second.JSON201.Id.String()
+	})
+
+	missing, err := client.DeleteWatchLinkWithResponse(t.Context(), movie.Id, second.JSON201.Id, &publicapi.DeleteWatchLinkParams{XAccountID: account})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotFound, missing.StatusCode())
+	require.Equal(t, "watch_link_not_found", missing.JSON404.Code)
+
+	invalid, err := client.AddWatchLinkWithResponse(t.Context(), movie.Id, &publicapi.AddWatchLinkParams{XAccountID: account},
+		publicapi.AddWatchLinkJSONRequestBody{Url: "not-a-url"})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusBadRequest, invalid.StatusCode())
+}
