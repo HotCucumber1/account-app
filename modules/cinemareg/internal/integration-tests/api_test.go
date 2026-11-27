@@ -203,6 +203,28 @@ func TestListFiltersAndSorting(t *testing.T) {
 	require.Len(t, paged.JSON200.Items, 2)
 	require.Equal(t, 3, paged.JSON200.Total)
 
+	// Сортировка по году: Матрица (1999), Начало (2010), Интерстеллар (2014).
+	for _, entry := range []struct {
+		movie publicapi.Movie
+		year  int
+	}{
+		{first, 1999}, {second, 2010}, {third, 2014},
+	} {
+		patch, err := client.UpdateMovieWithResponse(t.Context(), entry.movie.Id, &publicapi.UpdateMovieParams{XAccountID: account},
+			publicapi.UpdateMovieJSONRequestBody{Year: &entry.year})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, patch.StatusCode(), string(patch.Body))
+	}
+	byYear, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
+		XAccountID: account,
+		Sort:       sortPointer(publicapi.Year),
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, byYear.JSON200.Total)
+	require.Equal(t, "Интерстеллар", byYear.JSON200.Items[0].Title)
+	require.Equal(t, "Начало", byYear.JSON200.Items[1].Title)
+	require.Equal(t, "Матрица", byYear.JSON200.Items[2].Title)
+
 	invalidSort, err := client.ListMoviesWithResponse(t.Context(), &publicapi.ListMoviesParams{
 		XAccountID: account,
 		Sort:       sortPointer("bogus"),

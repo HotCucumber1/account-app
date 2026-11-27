@@ -80,7 +80,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [ added_at, title, rating ]
+            enum: [ added_at, title, rating, year ]
             default: added_at
         - name: order
           in: query

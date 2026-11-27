@@ -61,9 +61,10 @@ Exchange `domain-event`, routing key `cinemareg.<EventType>`: `MovieAdded`,
 
 ## Автодополнение метаданных (FR-20…FR-27)
 
-- Провайдер метаданных абстрагирован интерфейсом
-  `domain/service.MetadataProvider` (`Suggest`, `Find`); реализация — TMDB
-  (`infra/metadata/tmdb.go`).
+- Провайдер метаданных — сущность app-слоя: интерфейс `app.MetadataProvider`
+  (`Suggest`, `Find`); реализация — TMDB-клиент (`infra/metadata/tmdb.go`),
+  построенный на **сгенерированном клиенте** из OpenAPI-схемы
+  `api/metadata/metadata.oapi.yaml` (инфраструктура не собирает URL вручную).
 - Конфигурация: `CINEMAREG_METADATA_PROVIDER` (`tmdb` | `manual` | пусто),
   `CINEMAREG_METADATA_API_KEY`, `CINEMAREG_METADATA_BASE_URL`,
   `CINEMAREG_METADATA_TIMEOUT`, `CINEMAREG_METADATA_CACHE_TTL`,
@@ -109,6 +110,7 @@ Exchange `domain-event`, routing key `cinemareg.<EventType>`: `MovieAdded`,
 api/events/events.proto                доменные события (package cinemaregEvents)
 api/server/internalapi/internalapi.proto  внутренний gRPC
 api/server/publicapi/publicapi.oapi.yaml  публичный HTTP-контракт
+api/metadata/metadata.oapi.yaml        схема TMDB API → сгенерированный клиент
 cmd/                                   service (HTTP+gRPC+relay) и message-handler
 internal/cinemareg/app/                сценарии использования, входы/выходы
 internal/cinemareg/domain/             модель (movie, note, watch_link), события, репозитории, сервисы

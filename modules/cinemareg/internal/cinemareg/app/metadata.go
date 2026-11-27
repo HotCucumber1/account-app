@@ -1,8 +1,6 @@
-package service
+package app
 
-import (
-	"context"
-)
+import "context"
 
 type Suggestion struct {
 	ExternalID    string

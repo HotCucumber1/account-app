@@ -152,6 +152,8 @@ func orderClause(filter app.MovieFilter) (string, error) {
 		column, direction = "title", "ASC"
 	case "rating":
 		column, direction = "COALESCE(rating, 0)", orderDESC
+	case "year":
+		column, direction = "COALESCE(year, 0)", orderDESC
 	default:
 		return "", errors.WithStack(domain.ErrInvalidRequest)
 	}

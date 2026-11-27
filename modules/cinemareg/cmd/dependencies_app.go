@@ -26,7 +26,7 @@ func newServices(db *database, conf config.Env, logger *slog.Logger, factory *in
 	}
 }
 
-func newMetadataProvider(conf config.Env, logger *slog.Logger) domainservice.MetadataProvider {
+func newMetadataProvider(conf config.Env, logger *slog.Logger) appservice.MetadataProvider {
 	if conf.Metadata.Provider != "tmdb" {
 		return nil
 	}

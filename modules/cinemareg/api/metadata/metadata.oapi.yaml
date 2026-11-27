@@ -1,0 +1,145 @@
+openapi: 3.0.0
+info:
+  version: 1.0.0
+  title: TMDB metadata API]
+  x-api-identifier: tmdbmetadataapi
+servers:
+  - url: https://api.themoviedb.org/3
+security:
+  - ApiKeyAuth: [ ]
+paths:
+  /search/movie:
+    get:
+      operationId: SearchMovie
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 1
+        - name: language
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+  /movie/{movieId}:
+    get:
+      operationId: GetMovie
+      parameters:
+        - name: movieId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: language
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Movie details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieResponse"
+        "404":
+          description: Movie not found
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: query
+      name: api_key
+
+  schemas:
+    SearchResponse:
+      type: object
+      properties:
+        page:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResult"
+        total_results:
+          type: integer
+        total_pages:
+          type: integer
+      required:
+        - results
+
+    SearchResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        original_title:
+          type: string
+        release_date:
+          type: string
+        genre_ids:
+          type: array
+          items:
+            type: integer
+        overview:
+          type: string
+        poster_path:
+          type: string
+        vote_average:
+          type: number
+          format: double
+      required:
+        - id
+        - title
+
+    MovieResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        original_title:
+          type: string
+        release_date:
+          type: string
+        genres:
+          type: array
+          items:
+            $ref: "#/components/schemas/Genre"
+        overview:
+          type: string
+        poster_path:
+          type: string
+        runtime:
+          type: integer
+      required:
+        - id
+        - title
+
+    Genre:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name

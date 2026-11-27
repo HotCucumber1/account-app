@@ -140,7 +140,7 @@ export type MovieFilters = {
     genre?: string
     q?: string
     minRating?: number
-    sort?: 'added_at' | 'title' | 'rating'
+    sort?: 'added_at' | 'title' | 'rating' | 'year'
     order?: 'asc' | 'desc'
     limit?: number
     offset?: number

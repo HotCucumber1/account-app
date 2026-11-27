@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	domainservice "cinemareg/internal/cinemareg/domain/service"
+	appservice "cinemareg/internal/cinemareg/app"
 )
 
 type cache struct {
@@ -14,7 +14,7 @@ type cache struct {
 }
 
 type cacheEntry struct {
-	value     []domainservice.Suggestion
+	value     []appservice.Suggestion
 	expiresAt time.Time
 }
 
@@ -25,7 +25,7 @@ func newCache(ttl time.Duration) *cache {
 	}
 }
 
-func (c *cache) get(key string) ([]domainservice.Suggestion, bool) {
+func (c *cache) get(key string) ([]appservice.Suggestion, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.data[key]
@@ -35,7 +35,7 @@ func (c *cache) get(key string) ([]domainservice.Suggestion, bool) {
 	return entry.value, true
 }
 
-func (c *cache) set(key string, value []domainservice.Suggestion) {
+func (c *cache) set(key string, value []appservice.Suggestion) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.data[key] = cacheEntry{

@@ -21,13 +21,13 @@ type DispatcherFactory interface {
 type Service struct {
 	unit              uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider]
 	dispatcherFactory DispatcherFactory
-	metadata          domainservice.MetadataProvider
+	metadata          MetadataProvider
 }
 
 func NewService(
 	unit uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider],
 	dispatcherFactory DispatcherFactory,
-	metadata domainservice.MetadataProvider,
+	metadata MetadataProvider,
 ) *Service {
 	return &Service{
 		unit:              unit,

@@ -7,6 +7,10 @@ import {errorMessage, useToast} from '../toast'
 
 const pageSize = 20
 
+type SortColumn = 'title' | 'year' | 'rating'
+
+type Tab = 'catalog' | 'add'
+
 type MovieForm = {
     title: string
     originalTitle: string
@@ -31,10 +35,11 @@ const emptyForm: MovieForm = {
     status: 'planned',
 }
 
-// Кинорегистр: каталог фильмов с подсказками метаданных, фильтрами и статистикой.
+// Кинорегистр: каталог фильмов (таб «Каталог») и форма добавления (таб «Добавить фильм»).
 export function MoviesPage() {
     const {token, handleError} = useAuth()
 
+    const [tab, setTab] = useState<Tab>('catalog')
     const [movies, setMovies] = useState<Movie[]>([])
     const [total, setTotal] = useState(0)
     const [stats, setStats] = useState<CatalogStats | null>(null)
@@ -45,7 +50,7 @@ export function MoviesPage() {
     const [genre, setGenre] = useState('')
     const [minRating, setMinRating] = useState('')
     const [search, setSearch] = useState('')
-    const [sort, setSort] = useState<'added_at' | 'title' | 'rating'>('added_at')
+    const [sort, setSort] = useState<SortColumn | ''>('')
     const [order, setOrder] = useState<'asc' | 'desc'>('desc')
     const [offset, setOffset] = useState(0)
 
@@ -60,7 +65,7 @@ export function MoviesPage() {
                     genre: genre || undefined,
                     q: search || undefined,
                     minRating: minRating ? Number(minRating) : undefined,
-                    sort,
+                    sort: sort || undefined,
                     order,
                     limit: pageSize,
                     offset,
@@ -83,8 +88,16 @@ export function MoviesPage() {
         void reload()
     }, [reload])
 
-    function resetPagination() {
+    // Клик по заголовку колонки: первый клик — направление по умолчанию,
+    // повторный — смена направления.
+    function toggleSort(column: SortColumn) {
         setOffset(0)
+        if (sort !== column) {
+            setSort(column)
+            setOrder(column === 'title' ? 'asc' : 'desc')
+            return
+        }
+        setOrder(order === 'asc' ? 'desc' : 'asc')
     }
 
     return (
@@ -93,126 +106,169 @@ export function MoviesPage() {
                 <h1>Кинорегистр</h1>
             </header>
 
-            <AddMovieCard onAdded={() => {
-                resetPagination()
-                void reload()
-            }}/>
+            <div className="tabs">
+                <button
+                    className={`tab${tab === 'catalog' ? ' active' : ''}`}
+                    onClick={() => setTab('catalog')}
+                >
+                    Каталог
+                </button>
+                <button
+                    className={`tab${tab === 'add' ? ' active' : ''}`}
+                    onClick={() => setTab('add')}
+                >
+                    Добавить фильм
+                </button>
+            </div>
 
-            {stats && <StatsCard stats={stats}/>}
-
-            <section className="card">
-                <div className="filters">
-                    <label className="grow">
-                        Поиск
-                        <input
-                            value={search}
-                            onChange={(e) => {
-                                setSearch(e.target.value)
-                                resetPagination()
-                            }}
-                            placeholder="Название или заметка"
-                        />
-                    </label>
-                    <label>
-                        Статус
-                        <select
-                            value={status}
-                            onChange={(e) => {
-                                setStatus(e.target.value as '' | WatchStatus)
-                                resetPagination()
-                            }}
-                        >
-                            <option value="">Все</option>
-                            {watchStatuses.map((value) => (
-                                <option key={value} value={value}>{statusLabels[value]}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label>
-                        Жанр
-                        <input
-                            value={genre}
-                            onChange={(e) => {
-                                setGenre(e.target.value)
-                                resetPagination()
-                            }}
-                            placeholder="драма"
-                        />
-                    </label>
-                    <label>
-                        Оценка от
-                        <input
-                            type="number"
-                            min={1}
-                            max={10}
-                            value={minRating}
-                            onChange={(e) => {
-                                setMinRating(e.target.value)
-                                resetPagination()
-                            }}
-                        />
-                    </label>
-                    <label>
-                        Сортировка
-                        <select value={sort} onChange={(e) => {
-                            setSort(e.target.value as typeof sort)
-                            resetPagination()
-                        }}>
-                            <option value="added_at">По дате добавления</option>
-                            <option value="title">По названию</option>
-                            <option value="rating">По оценке</option>
-                        </select>
-                    </label>
-                    <label>
-                        Порядок
-                        <select value={order} onChange={(e) => {
-                            setOrder(e.target.value as typeof order)
-                            resetPagination()
-                        }}>
-                            <option value="desc">Убывание</option>
-                            <option value="asc">Возрастание</option>
-                        </select>
-                    </label>
-                </div>
-            </section>
-
-            {loading ? (
-                <section className="card"><span className="spinner"/></section>
-            ) : error ? (
-                <section className="card"><p className="error">{error}</p></section>
-            ) : movies.length ? (
-                <>
-                    <div className="movie-grid">
-                        {movies.map((movie) => (
-                            <MovieCard key={movie.id} movie={movie}/>
-                        ))}
-                    </div>
-                    <div className="pagination">
-                        <span className="muted">
-                            {total ? `${offset + 1}–${Math.min(offset + pageSize, total)} из ${total}` : ''}
-                        </span>
-                        <button
-                            className="btn ghost"
-                            disabled={offset === 0}
-                            onClick={() => setOffset(Math.max(0, offset - pageSize))}
-                        >
-                            Назад
-                        </button>
-                        <button
-                            className="btn ghost"
-                            disabled={offset + pageSize >= total}
-                            onClick={() => setOffset(offset + pageSize)}
-                        >
-                            Вперёд
-                        </button>
-                    </div>
-                </>
+            {tab === 'add' ? (
+                <AddMovieCard onAdded={() => {
+                    setTab('catalog')
+                    setOffset(0)
+                    void reload()
+                }}/>
             ) : (
-                <section className="card">
-                    <p className="muted">Фильмов пока нет — добавьте первый выше</p>
-                </section>
+                <>
+                    {stats && <StatsCard stats={stats}/>}
+
+                    <section className="card">
+                        <div className="filters">
+                            <label className="grow">
+                                Поиск
+                                <input
+                                    value={search}
+                                    onChange={(e) => {
+                                        setSearch(e.target.value)
+                                        setOffset(0)
+                                    }}
+                                    placeholder="Название или заметка"
+                                />
+                            </label>
+                            <label>
+                                Статус
+                                <select
+                                    value={status}
+                                    onChange={(e) => {
+                                        setStatus(e.target.value as '' | WatchStatus)
+                                        setOffset(0)
+                                    }}
+                                >
+                                    <option value="">Все</option>
+                                    {watchStatuses.map((value) => (
+                                        <option key={value} value={value}>{statusLabels[value]}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                Жанр
+                                <input
+                                    value={genre}
+                                    onChange={(e) => {
+                                        setGenre(e.target.value)
+                                        setOffset(0)
+                                    }}
+                                    placeholder="драма"
+                                />
+                            </label>
+                            <label>
+                                Оценка от
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={10}
+                                    value={minRating}
+                                    onChange={(e) => {
+                                        setMinRating(e.target.value)
+                                        setOffset(0)
+                                    }}
+                                />
+                            </label>
+                        </div>
+                    </section>
+
+                    {loading ? (
+                        <section className="card"><span className="spinner"/></section>
+                    ) : error ? (
+                        <section className="card"><p className="error">{error}</p></section>
+                    ) : movies.length ? (
+                        <>
+                            <section className="card">
+                                <table className="table movie-table">
+                                    <thead>
+                                    <tr>
+                                        <SortableHeader label="Название" column="title"
+                                                        sort={sort} order={order}
+                                                        onToggle={toggleSort}/>
+                                        <SortableHeader label="Год" column="year"
+                                                        sort={sort} order={order}
+                                                        onToggle={toggleSort}/>
+                                        <th>Жанры</th>
+                                        <th>Статус</th>
+                                        <SortableHeader label="Оценка" column="rating"
+                                                        sort={sort} order={order}
+                                                        onToggle={toggleSort}/>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    {movies.map((movie) => (
+                                        <MovieRow key={movie.id} movie={movie}/>
+                                    ))}
+                                    </tbody>
+                                </table>
+                            </section>
+                            <div className="pagination">
+                                <span className="muted">
+                                    {total ? `${offset + 1}–${Math.min(offset + pageSize, total)} из ${total}` : ''}
+                                </span>
+                                <button
+                                    className="btn ghost"
+                                    disabled={offset === 0}
+                                    onClick={() => setOffset(Math.max(0, offset - pageSize))}
+                                >
+                                    Назад
+                                </button>
+                                <button
+                                    className="btn ghost"
+                                    disabled={offset + pageSize >= total}
+                                    onClick={() => setOffset(offset + pageSize)}
+                                >
+                                    Вперёд
+                                </button>
+                            </div>
+                        </>
+                    ) : (
+                        <section className="card">
+                            <p className="muted">Фильмов пока нет — добавьте первый на табе «Добавить фильм»</p>
+                        </section>
+                    )}
+                </>
             )}
         </>
+    )
+}
+
+function SortableHeader({
+    label,
+    column,
+    sort,
+    order,
+    onToggle,
+}: {
+    label: string
+    column: SortColumn
+    sort: SortColumn | ''
+    order: 'asc' | 'desc'
+    onToggle: (column: SortColumn) => void
+}) {
+    const active = sort === column
+    return (
+        <th
+            className={`sortable${active ? ' active' : ''}`}
+            onClick={() => onToggle(column)}
+        >
+            {label}
+            {active ? (order === 'asc' ? ' ▲' : ' ▼') : ''}
+        </th>
     )
 }
 
@@ -424,23 +480,30 @@ function StatsCard({stats}: { stats: CatalogStats }) {
     )
 }
 
-function MovieCard({movie}: { movie: Movie }) {
+function MovieRow({movie}: { movie: Movie }) {
     return (
-        <Link to={`/cinemareg/movies/${movie.id}`} className="movie-card">
-            <div className="poster">
-                {movie.posterUrl
-                    ? <img src={movie.posterUrl} alt="" loading="lazy"/>
-                    : <span className="poster-empty">🎬</span>}
-            </div>
-            <div className="movie-info">
-                <span className="movie-title">
-                    {movie.title}
-                    {movie.year != null ? ` (${movie.year})` : ''}
-                </span>
-                <span className={`status-chip ${statusClasses[movie.status]}`}>{statusLabels[movie.status]}</span>
-                {movie.rating != null && <span className="rating">★ {movie.rating}/10</span>}
-                {movie.genres?.length ? <span className="muted small">{formatGenres(movie.genres)}</span> : null}
-            </div>
-        </Link>
+        <tr>
+            <td>
+                <div className="movie-title-cell">
+                    <div className="poster small">
+                        {movie.posterUrl
+                            ? <img src={movie.posterUrl} alt="" loading="lazy"/>
+                            : <span className="poster-empty">🎬</span>}
+                    </div>
+                    <div>
+                        <Link to={`/cinemareg/movies/${movie.id}`} className="movie-title-link">
+                            {movie.title}
+                        </Link>
+                        {movie.originalTitle && (
+                            <span className="muted small movie-orig-title">{movie.originalTitle}</span>
+                        )}
+                    </div>
+                </div>
+            </td>
+            <td>{movie.year ?? '—'}</td>
+            <td className="muted">{formatGenres(movie.genres) || '—'}</td>
+            <td><span className={`status-chip ${statusClasses[movie.status]}`}>{statusLabels[movie.status]}</span></td>
+            <td>{movie.rating != null ? <span className="rating">★ {movie.rating}</span> : '—'}</td>
+        </tr>
     )
 }

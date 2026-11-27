@@ -2,18 +2,17 @@ package metadata
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/pkg/errors"
 
-	domainservice "cinemareg/internal/cinemareg/domain/service"
+	tmdbapi "cinemareg/api/metadata"
+	appservice "cinemareg/internal/cinemareg/app"
 )
 
 const (
@@ -21,16 +20,35 @@ const (
 	externalIDPrefix = "tmdb:"
 )
 
-func NewTMDBProvider(conf Config, client *http.Client, logger Logger) domainservice.MetadataProvider {
+var apiKeyPattern = regexp.MustCompile(`api_key=[^&]*`)
+
+func NewTMDBProvider(conf Config, client *http.Client, logger Logger) appservice.MetadataProvider {
 	if conf.APIKey == "" || conf.BaseURL == "" {
+		return nil
+	}
+	api, err := tmdbapi.NewClientWithResponses(conf.BaseURL,
+		tmdbapi.WithHTTPClient(client),
+		tmdbapi.WithRequestEditorFn(apiKeyEditor(conf.APIKey)),
+	)
+	if err != nil {
+		logger.WarnContext(context.Background(), "tmdb client init failed", "error", err)
 		return nil
 	}
 	return &tmdbProvider{
 		conf:      conf,
-		client:    client,
+		api:       api,
 		cache:     newCache(conf.CacheTTL),
 		rateLimit: newRateLimiter(conf.RatePerSecond),
 		logger:    logger,
+	}
+}
+
+func apiKeyEditor(apiKey string) tmdbapi.RequestEditorFn {
+	return func(_ context.Context, request *http.Request) error {
+		query := request.URL.Query()
+		query.Set("api_key", apiKey)
+		request.URL.RawQuery = query.Encode()
+		return nil
 	}
 }
 
@@ -48,183 +66,107 @@ type Logger interface {
 
 type tmdbProvider struct {
 	conf      Config
-	client    *http.Client
+	api       *tmdbapi.ClientWithResponses
 	cache     *cache
 	rateLimit *rateLimiter
 	logger    Logger
 }
 
-type searchResponse struct {
-	Results []searchResult `json:"results"`
-}
-
-type searchResult struct {
-	ID            int    `json:"id"`
-	Title         string `json:"title"`
-	OriginalTitle string `json:"original_title"`
-	ReleaseDate   string `json:"release_date"`
-	GenreIDs      []int  `json:"genre_ids"`
-	Overview      string `json:"overview"`
-	PosterPath    string `json:"poster_path"`
-}
-
-type movieResponse struct {
-	ID            int    `json:"id"`
-	Title         string `json:"title"`
-	OriginalTitle string `json:"original_title"`
-	ReleaseDate   string `json:"release_date"`
-	Genres        []struct {
-		ID   int    `json:"id"`
-		Name string `json:"name"`
-	} `json:"genres"`
-	Overview   string `json:"overview"`
-	PosterPath string `json:"poster_path"`
-}
-
-func (p *tmdbProvider) Suggest(ctx context.Context, query string, limit int) ([]domainservice.Suggestion, error) {
+func (p *tmdbProvider) Suggest(ctx context.Context, query string, limit int) ([]appservice.Suggestion, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return []domainservice.Suggestion{}, nil
+		return []appservice.Suggestion{}, nil
 	}
 	cacheKey := "search:" + query
 	if cached, ok := p.cache.get(cacheKey); ok {
 		return limitSuggestions(cached, limit), nil
 	}
-	endpoint := fmt.Sprintf("%s/search/movie?api_key=%s&query=%s", p.conf.BaseURL, url.QueryEscape(p.conf.APIKey), url.QueryEscape(query))
-	var response searchResponse
-	err := p.get(ctx, endpoint, &response)
+
+	err := p.rateLimit.wait(ctx)
 	if err != nil {
 		return nil, err
 	}
-	suggestions := make([]domainservice.Suggestion, 0, len(response.Results))
-	for _, result := range response.Results {
-		suggestions = append(suggestions, domainservice.Suggestion{
-			ExternalID:    externalIDPrefix + strconv.Itoa(result.ID),
+	response, err := p.api.SearchMovieWithResponse(ctx, &tmdbapi.SearchMovieParams{Query: query})
+	if err != nil {
+		p.warn(ctx, "tmdb search failed", "error", sanitizeError(err))
+		return nil, errors.WithStack(err)
+	}
+	if response.JSON200 == nil {
+		p.warn(ctx, "tmdb search rejected", "status", response.StatusCode())
+		return nil, fmt.Errorf("tmdb search failed with status %d", response.StatusCode())
+	}
+
+	suggestions := make([]appservice.Suggestion, 0, len(response.JSON200.Results))
+	for _, result := range response.JSON200.Results {
+		suggestions = append(suggestions, appservice.Suggestion{
+			ExternalID:    externalIDPrefix + strconv.Itoa(result.Id),
 			Title:         result.Title,
-			OriginalTitle: result.OriginalTitle,
-			Year:          parseYear(result.ReleaseDate),
-			Genres:        genreNames(result.GenreIDs),
-			Description:   result.Overview,
-			PosterURL:     posterURL(result.PosterPath),
+			OriginalTitle: derefString(result.OriginalTitle),
+			Year:          parseYear(derefString(result.ReleaseDate)),
+			Genres:        genreNamesByIDs(result.GenreIds),
+			Description:   derefString(result.Overview),
+			PosterURL:     posterURL(derefString(result.PosterPath)),
 		})
 	}
 	p.cache.set(cacheKey, suggestions)
 	return limitSuggestions(suggestions, limit), nil
 }
 
-func (p *tmdbProvider) Find(ctx context.Context, externalID string) (domainservice.Suggestion, bool, error) {
+func (p *tmdbProvider) Find(ctx context.Context, externalID string) (appservice.Suggestion, bool, error) {
 	if !strings.HasPrefix(externalID, externalIDPrefix) {
-		return domainservice.Suggestion{}, false, nil
+		return appservice.Suggestion{}, false, nil
 	}
-	movieID := strings.TrimPrefix(externalID, externalIDPrefix)
-	if movieID == "" {
-		return domainservice.Suggestion{}, false, nil
+	movieID, err := strconv.Atoi(strings.TrimPrefix(externalID, externalIDPrefix))
+	if err != nil || movieID <= 0 {
+		return appservice.Suggestion{}, false, nil
 	}
-	cacheKey := "movie:" + movieID
+	cacheKey := "movie:" + strconv.Itoa(movieID)
 	if cached, ok := p.cache.get(cacheKey); ok && len(cached) > 0 {
 		return cached[0], true, nil
 	}
-	endpoint := fmt.Sprintf("%s/movie/%s?api_key=%s", p.conf.BaseURL, url.PathEscape(movieID), url.QueryEscape(p.conf.APIKey))
-	var response movieResponse
-	err := p.get(ctx, endpoint, &response)
+
+	err = p.rateLimit.wait(ctx)
 	if err != nil {
-		return domainservice.Suggestion{}, false, err
+		return appservice.Suggestion{}, false, err
 	}
-	genres := make([]string, 0, len(response.Genres))
-	for _, genre := range response.Genres {
+	response, err := p.api.GetMovieWithResponse(ctx, movieID, nil)
+	if err != nil {
+		p.warn(ctx, "tmdb movie lookup failed", "movie_id", movieID, "error", sanitizeError(err))
+		return appservice.Suggestion{}, false, errors.WithStack(err)
+	}
+	if response.JSON200 == nil {
+		if response.StatusCode() == http.StatusNotFound {
+			return appservice.Suggestion{}, false, nil
+		}
+		p.warn(ctx, "tmdb movie lookup rejected", "movie_id", movieID, "status", response.StatusCode())
+		return appservice.Suggestion{}, false, fmt.Errorf("tmdb movie %d lookup failed with status %d", movieID, response.StatusCode())
+	}
+
+	details := response.JSON200
+	genres := make([]string, 0, len(derefGenres(details.Genres)))
+	for _, genre := range derefGenres(details.Genres) {
 		genres = append(genres, genre.Name)
 	}
-	suggestion := domainservice.Suggestion{
-		ExternalID:    externalIDPrefix + strconv.Itoa(response.ID),
-		Title:         response.Title,
-		OriginalTitle: response.OriginalTitle,
-		Year:          parseYear(response.ReleaseDate),
+	suggestion := appservice.Suggestion{
+		ExternalID:    externalIDPrefix + strconv.Itoa(details.Id),
+		Title:         details.Title,
+		OriginalTitle: derefString(details.OriginalTitle),
+		Year:          parseYear(derefString(details.ReleaseDate)),
 		Genres:        genres,
-		Description:   response.Overview,
-		PosterURL:     posterURL(response.PosterPath),
+		Description:   derefString(details.Overview),
+		PosterURL:     posterURL(derefString(details.PosterPath)),
 	}
-	p.cache.set(cacheKey, []domainservice.Suggestion{suggestion})
+	p.cache.set(cacheKey, []appservice.Suggestion{suggestion})
 	return suggestion, true, nil
 }
 
-func (p *tmdbProvider) get(ctx context.Context, endpoint string, target any) error {
-	err := p.rateLimit.wait(ctx)
-	if err != nil {
-		p.warn(ctx, "tmdb rate limit wait failed", "error", err)
-		return err
+func genreNamesByIDs(ids *[]int) []string {
+	if ids == nil {
+		return nil
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
-	if err != nil {
-		p.warn(ctx, "tmdb request build failed", "url", requestURL(endpoint), "error", err)
-		return errors.WithStack(err)
-	}
-	response, err := p.client.Do(request)
-	if err != nil {
-		p.warn(ctx, "tmdb request failed", "url", requestURL(endpoint), "error", err)
-		return errors.WithStack(err)
-	}
-	defer func() {
-		_ = response.Body.Close()
-	}()
-	if response.StatusCode != http.StatusOK {
-		p.warn(ctx, "tmdb request rejected", "url", requestURL(endpoint), "status", response.StatusCode)
-		return errors.Errorf("tmdb request %s failed with status %d", requestURL(endpoint), response.StatusCode)
-	}
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		p.warn(ctx, "tmdb response read failed", "url", requestURL(endpoint), "error", err)
-		return errors.WithStack(err)
-	}
-	err = json.Unmarshal(body, target)
-	if err != nil {
-		p.warn(ctx, "tmdb response decode failed", "url", requestURL(endpoint), "error", err)
-		return errors.WithStack(err)
-	}
-	return nil
-}
-
-func requestURL(endpoint string) string {
-	parsed, err := url.Parse(endpoint)
-	if err != nil {
-		return "(unparsable)"
-	}
-	parsed.RawQuery = ""
-	return parsed.String()
-}
-
-func (p *tmdbProvider) warn(ctx context.Context, msg string, args ...any) {
-	p.logger.WarnContext(ctx, msg, args...)
-}
-
-func limitSuggestions(suggestions []domainservice.Suggestion, limit int) []domainservice.Suggestion {
-	if limit <= 0 || limit >= len(suggestions) {
-		return suggestions
-	}
-	return suggestions[:limit]
-}
-
-func parseYear(releaseDate string) int {
-	if len(releaseDate) < 4 {
-		return 0
-	}
-	year, err := strconv.Atoi(releaseDate[:4])
-	if err != nil {
-		return 0
-	}
-	return year
-}
-
-func posterURL(posterPath string) string {
-	if posterPath == "" {
-		return ""
-	}
-	return posterBaseURL + posterPath
-}
-
-func genreNames(genreIDs []int) []string {
-	names := make([]string, 0, len(genreIDs))
-	for _, genreID := range genreIDs {
-		if name, ok := tmdbGenres[genreID]; ok {
+	names := make([]string, 0, len(*ids))
+	for _, id := range *ids {
+		if name, ok := tmdbGenres[id]; ok {
 			names = append(names, name)
 		}
 	}
@@ -251,4 +193,51 @@ var tmdbGenres = map[int]string{
 	53:    "триллер",
 	10752: "военный",
 	37:    "вестерн",
+}
+
+func derefGenres(genres *[]tmdbapi.Genre) []tmdbapi.Genre {
+	if genres == nil {
+		return nil
+	}
+	return *genres
+}
+
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func parseYear(releaseDate string) int {
+	if len(releaseDate) < 4 {
+		return 0
+	}
+	year, err := strconv.Atoi(releaseDate[:4])
+	if err != nil {
+		return 0
+	}
+	return year
+}
+
+func posterURL(posterPath string) string {
+	if posterPath == "" {
+		return ""
+	}
+	return posterBaseURL + posterPath
+}
+
+func sanitizeError(err error) string {
+	return apiKeyPattern.ReplaceAllString(err.Error(), "api_key=REDACTED")
+}
+
+func (p *tmdbProvider) warn(ctx context.Context, msg string, args ...any) {
+	p.logger.WarnContext(ctx, msg, args...)
+}
+
+func limitSuggestions(suggestions []appservice.Suggestion, limit int) []appservice.Suggestion {
+	if limit <= 0 || limit >= len(suggestions) {
+		return suggestions
+	}
+	return suggestions[:limit]
 }

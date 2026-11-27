@@ -25,7 +25,11 @@ type WatchLinkService struct {
 	dispatcher EventDispatcher
 }
 
-func NewWatchLinkService(links repo.WatchLinkRepository, movies repo.MovieRepository, dispatcher EventDispatcher) *WatchLinkService {
+func NewWatchLinkService(
+	links repo.WatchLinkRepository,
+	movies repo.MovieRepository,
+	dispatcher EventDispatcher,
+) *WatchLinkService {
 	return &WatchLinkService{
 		links:      links,
 		movies:     movies,

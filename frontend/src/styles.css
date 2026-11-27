@@ -638,6 +638,85 @@ dd {
 
 /* ---------- Кинорегистр ---------- */
 
+.tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.tab {
+    padding: 10px 20px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.tab:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+.tab.active {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--panel-strong);
+}
+
+.table th.sortable {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.table th.sortable:hover {
+    color: var(--text);
+}
+
+.table th.sortable.active {
+    color: var(--accent);
+}
+
+.movie-title-cell {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.movie-title-cell > div:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.movie-title-link {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.movie-title-link:hover {
+    color: var(--accent);
+}
+
+.movie-orig-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.poster.small {
+    width: 32px;
+    height: 48px;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
 .filters {
     display: flex;
     flex-wrap: wrap;

@@ -10,10 +10,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainservice "cinemareg/internal/cinemareg/domain/service"
+	appservice "cinemareg/internal/cinemareg/app"
 )
 
-func newTestProvider(t *testing.T, handler http.Handler, configure func(*Config)) (domainservice.MetadataProvider, *httptest.Server) {
+func newTestProvider(t *testing.T, handler http.Handler, configure func(*Config)) (appservice.MetadataProvider, *httptest.Server) {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
@@ -46,6 +46,7 @@ func TestProviderDisabledWithoutAPIKey(t *testing.T) {
 func TestSuggestParsesResults(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/search/movie", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
 		require.Equal(t, "test-key", r.URL.Query().Get("api_key"))
 		require.Equal(t, "матрица", r.URL.Query().Get("query"))
 		_, err := w.Write([]byte(`{"results":[{"id":603,"title":"Матрица","original_title":"The Matrix","release_date":"1999-03-31","genre_ids":[28,878],"overview":"Симуляция","poster_path":"/p.jpg"}]}`))
@@ -68,6 +69,7 @@ func TestSuggestUsesCache(t *testing.T) {
 	var requests atomic.Int64
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
 		_, err := w.Write([]byte(`{"results":[]}`))
 		require.NoError(t, err)
 	})
@@ -83,6 +85,7 @@ func TestSuggestUsesCache(t *testing.T) {
 
 func TestFindMovie(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		require.Equal(t, "/movie/603", r.URL.Path)
 		_, err := w.Write([]byte(`{"id":603,"title":"Матрица","original_title":"The Matrix","release_date":"1999-03-31","genres":[{"id":878,"name":"фантастика"}],"overview":"Симуляция","poster_path":"/p.jpg"}`))
 		require.NoError(t, err)
