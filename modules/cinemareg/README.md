@@ -198,12 +198,31 @@ mise run //modules/cinemareg:generate-migration "Описание"
 **Проверки**: `mise run //modules/cinemareg:generate` / `:modules` / `:build` /
 `:test` (unit-тесты домена и app-слоя) / `:lint` (golangci-lint, 0 issues) /
 `:integration-tests` (testcontainers: MySQL 8.4 + RabbitMQ 4.1 + бинарники
-`service` и `message-handler`, 9 тестов) — все зелёные.
+`service` и `message-handler`, 10 тестов) — все зелёные.
 
-**Отложено по внешним причинам**: `mise run local-up` целиком не прогонялся
-автоматически (полная среда со всеми модулями и сборкой frontend); маршрут
-gateway и конфигурация модуля проверены синтаксически и соответствуют
-конвенциям других модулей — проверить вручную: `mise run local-up`, затем
-`curl localhost/cinemareg/api/public/v1/movies -H 'X-Account-ID: <uuid>'`.
-Реальный ключ TMDB не доступен — провайдер работает в режиме фолбэка (FR-24),
-для включения подставьте `CINEMAREG_METADATA_API_KEY` в окружение.
+**Локальная среда (`mise run local-up`)** — проверена на этой машине. Полный
+`compose up --wait` падает на старте контейнера `appreg` (незакоммиченный WIP
+другого автора: конфликт bind-mount `modules/appreg/master`), остальные модули
+стартуют. Проверка cinemareg в общей среде (порты MySQL/gateway переопределены,
+так как 3306/80 заняты другими проектами):
+
+- сервис и message-handler стартуют, миграции применяются, AMQP-соединение установлено;
+- `POST /cinemareg/api/public/v1/movies` через gateway: `auth-interceptor`
+  (401 без токена) → `access-interceptor` (403 без права `module.cinemareg` /
+  `access`) → 201 после выдачи роли; ответ корректный;
+- событие `MovieAdded` ушло через outbox в RabbitMQ и обработано `audit`
+  (`event_type: MovieAdded, producer: cinemareg`) и собственным
+  `message-handler` (inbox);
+- `GET /stats` и `GET /movies/suggest` (пустой список без ключа провайдера)
+  отвечают корректно.
+
+Роль для проверки создавалась напрямую в БД локальной среды (аналог действий
+администратора через API `access`); после перезапуска среды воспроизводится
+через `POST /access/api/public/v1/roles`, `permissions` и `subjects/.../roles`.
+
+**Отложено по внешним причинам**:
+
+- Полный `mise run local-up` блокируется незакоммиченным WIP модуля `appreg`
+  (не относится к cinemareg; после исправления appreg環境 поднимается целиком).
+- Реальный ключ TMDB недоступен — провайдер работает в режиме фолбэка (FR-24);
+  для включения подставьте `CINEMAREG_METADATA_API_KEY` в окружение.
