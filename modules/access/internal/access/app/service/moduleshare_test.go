@@ -49,6 +49,11 @@ func (r memoryRoles) DetachPermission(context.Context, uuid.UUID, uuid.UUID) (bo
 type memoryAssignments map[model.Subject][]uuid.UUID
 
 func (r memoryAssignments) Add(_ context.Context, subject model.Subject, roleID uuid.UUID) (bool, error) {
+	for _, id := range r[subject] {
+		if id == roleID {
+			return false, nil
+		}
+	}
 	r[subject] = append(r[subject], roleID)
 	return true, nil
 }
@@ -65,6 +70,71 @@ func (r memoryAssignments) Remove(_ context.Context, subject model.Subject, role
 
 func (r memoryAssignments) RoleIDs(_ context.Context, subject model.Subject) ([]uuid.UUID, error) {
 	return append([]uuid.UUID(nil), r[subject]...), nil
+}
+
+type sourceKey struct {
+	account uuid.UUID
+	role    uuid.UUID
+	group   uuid.UUID
+}
+
+type memorySources map[sourceKey]bool
+
+func (s memorySources) Store(_ context.Context, accountID, roleID, groupID uuid.UUID) (bool, error) {
+	key := sourceKey{accountID, roleID, groupID}
+	if s[key] {
+		return false, nil
+	}
+	s[key] = true
+	return true, nil
+}
+
+func (s memorySources) Remove(_ context.Context, accountID, roleID, groupID uuid.UUID) (bool, error) {
+	key := sourceKey{accountID, roleID, groupID}
+	if !s[key] {
+		return false, nil
+	}
+	delete(s, key)
+	return true, nil
+}
+
+func (s memorySources) RemoveByGroupAndAccount(_ context.Context, groupID, accountID uuid.UUID) error {
+	for key := range s {
+		if key.group == groupID && key.account == accountID {
+			delete(s, key)
+		}
+	}
+	return nil
+}
+
+func (s memorySources) RemoveByGroupAndRole(_ context.Context, groupID, roleID uuid.UUID) error {
+	for key := range s {
+		if key.group == groupID && key.role == roleID {
+			delete(s, key)
+		}
+	}
+	return nil
+}
+
+func (s memorySources) RemoveByGroup(_ context.Context, groupID uuid.UUID) error {
+	for key := range s {
+		if key.group == groupID {
+			delete(s, key)
+		}
+	}
+	return nil
+}
+
+func (s memorySources) RoleIDs(_ context.Context, accountID uuid.UUID) ([]uuid.UUID, error) {
+	seen := make(map[uuid.UUID]bool)
+	roleIDs := make([]uuid.UUID, 0)
+	for key := range s {
+		if key.account == accountID && !seen[key.role] {
+			seen[key.role] = true
+			roleIDs = append(roleIDs, key.role)
+		}
+	}
+	return roleIDs, nil
 }
 
 type memoryDispatcher struct {
@@ -84,6 +154,7 @@ type moduleShareFixture struct {
 	service     *ModuleShareService
 	roles       memoryRoles
 	assignments memoryAssignments
+	sources     memorySources
 	dispatcher  *memoryDispatcher
 	roleID      uuid.UUID
 }
@@ -92,6 +163,7 @@ func newModuleShareFixture() *moduleShareFixture {
 	f := &moduleShareFixture{
 		roles:       memoryRoles{},
 		assignments: memoryAssignments{},
+		sources:     memorySources{},
 		dispatcher:  &memoryDispatcher{},
 		roleID:      uuid.NewV7(),
 	}
@@ -99,7 +171,8 @@ func newModuleShareFixture() *moduleShareFixture {
 	f.service = NewModuleShareService(
 		memoryUnitOfWork{},
 		f.roles,
-		domainservice.NewAccessService(f.roles, nil, f.assignments, f.dispatcher),
+		f.sources,
+		domainservice.NewAccessService(f.roles, nil, f.assignments, f.sources, f.dispatcher),
 		f.dispatcher,
 	)
 	return f
@@ -141,19 +214,22 @@ func TestModuleShareGrantsRoleToCreatedGroup(t *testing.T) {
 	// Arrange
 	f := newModuleShareFixture()
 	group := model.Subject{Type: model.SubjectGroup, ID: uuid.NewV7()}
+	member := uuid.NewV7()
 
 	// Act
-	err := f.service.GrantToGroup(t.Context(), group.ID, f.roleID)
+	err := f.service.GrantToGroup(t.Context(), group.ID, f.roleID, []uuid.UUID{member})
 	// Assert
 	require.NoError(t, err)
 	require.Equal(t, []uuid.UUID{f.roleID}, f.assignments[group])
 	require.Equal(t, model.RoleGranted{Subject: group, RoleID: f.roleID}, f.dispatcher.last())
+	require.True(t, f.sources[sourceKey{member, f.roleID, group.ID}])
 
-	// Act: группу удалили - её роли снимаются.
+	// Act: группу удалили - её роли снимаются вместе с производными выдачами.
 	err = f.service.RevokeGroup(t.Context(), group.ID)
 	// Assert
 	require.NoError(t, err)
 	require.Empty(t, f.assignments[group])
+	require.Empty(t, f.sources)
 	require.Equal(t, model.RoleRevoked{Subject: group, RoleID: f.roleID}, f.dispatcher.last())
 }
 
@@ -163,7 +239,7 @@ func TestModuleShareFailsWhenRoleDisappears(t *testing.T) {
 	groupID, roleID := uuid.NewV7(), uuid.NewV7()
 
 	// Act
-	err := f.service.GrantToGroup(t.Context(), groupID, roleID)
+	err := f.service.GrantToGroup(t.Context(), groupID, roleID, nil)
 	// Assert
 	require.NoError(t, err)
 	require.Empty(t, f.assignments)

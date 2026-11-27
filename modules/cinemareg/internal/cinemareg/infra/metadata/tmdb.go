@@ -21,8 +21,6 @@ const (
 	externalIDPrefix = "tmdb:"
 )
 
-// NewTMDBProvider builds a TMDB metadata provider. It returns nil when the provider is not
-// configured (no API key), which enables the manual-input fallback (FR-24).
 func NewTMDBProvider(conf Config, client *http.Client, logger Logger) domainservice.MetadataProvider {
 	if conf.APIKey == "" || conf.BaseURL == "" {
 		return nil
@@ -152,27 +150,50 @@ func (p *tmdbProvider) Find(ctx context.Context, externalID string) (domainservi
 func (p *tmdbProvider) get(ctx context.Context, endpoint string, target any) error {
 	err := p.rateLimit.wait(ctx)
 	if err != nil {
+		p.warn(ctx, "tmdb rate limit wait failed", "error", err)
 		return err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
 	if err != nil {
+		p.warn(ctx, "tmdb request build failed", "url", requestURL(endpoint), "error", err)
 		return errors.WithStack(err)
 	}
 	response, err := p.client.Do(request)
 	if err != nil {
+		p.warn(ctx, "tmdb request failed", "url", requestURL(endpoint), "error", err)
 		return errors.WithStack(err)
 	}
 	defer func() {
 		_ = response.Body.Close()
 	}()
 	if response.StatusCode != http.StatusOK {
-		return errors.Errorf("tmdb request %s failed with status %d", endpoint, response.StatusCode)
+		p.warn(ctx, "tmdb request rejected", "url", requestURL(endpoint), "status", response.StatusCode)
+		return errors.Errorf("tmdb request %s failed with status %d", requestURL(endpoint), response.StatusCode)
 	}
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
+		p.warn(ctx, "tmdb response read failed", "url", requestURL(endpoint), "error", err)
 		return errors.WithStack(err)
 	}
-	return errors.WithStack(json.Unmarshal(body, target))
+	err = json.Unmarshal(body, target)
+	if err != nil {
+		p.warn(ctx, "tmdb response decode failed", "url", requestURL(endpoint), "error", err)
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+func requestURL(endpoint string) string {
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return "(unparsable)"
+	}
+	parsed.RawQuery = ""
+	return parsed.String()
+}
+
+func (p *tmdbProvider) warn(ctx context.Context, msg string, args ...any) {
+	p.logger.WarnContext(ctx, msg, args...)
 }
 
 func limitSuggestions(suggestions []domainservice.Suggestion, limit int) []domainservice.Suggestion {

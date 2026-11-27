@@ -5,9 +5,13 @@ import "uuid"
 var (
 	PlatformAdminRoleID = uuid.MustParse("00000000-0000-7000-8000-000000000001")
 	AccessAllPermission = uuid.MustParse("00000000-0000-7000-8000-000000000002")
+	AllAccessPermission = uuid.MustParse("00000000-0000-7000-8000-000000000004")
 )
 
-const WildcardAction = "*"
+const (
+	WildcardResource = "*"
+	WildcardAction   = "*"
+)
 
 type Role struct {
 	id          uuid.UUID

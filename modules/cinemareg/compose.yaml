@@ -4,11 +4,17 @@ services:
     build:
       context: ./modules/cinemareg
       dockerfile: Dockerfile
+    # Секреты (ключ TMDB) — в modules/cinemareg/.env, файл не коммитится.
+    env_file:
+      - path: modules/cinemareg/.env
+        required: false
+    # DNS этой сети отдаёт заглушку (127.0.0.1/::1) для доменов TMDB —
+    # пиннем реальный адрес CloudFront, иначе Go-клиент падает на dial ::1.
+    extra_hosts:
+      - "api.themoviedb.org:65.9.62.20"
     environment:
       CINEMAREG_MYSQL_ADDRESS: mysql:3306
       CINEMAREG_AMQP_URL: amqp://local:local@rabbitmq:5672/
-      CINEMAREG_METADATA_PROVIDER: ${CINEMAREG_METADATA_PROVIDER:-}
-      CINEMAREG_METADATA_API_KEY: ${CINEMAREG_METADATA_API_KEY:-}
     ports:
       - "${CINEMAREG_GRPC_PORT:-8081}:8081"
       - "${CINEMAREG_HTTP_PORT:-8082}:8082"
@@ -21,11 +27,12 @@ services:
   cinemareg-message-handler:
     image: distributed-programming-cinemareg:local
     command: [message-handler]
+    env_file:
+      - path: modules/cinemareg/.env
+        required: false
     environment:
       CINEMAREG_MYSQL_ADDRESS: mysql:3306
       CINEMAREG_AMQP_URL: amqp://local:local@rabbitmq:5672/
-      CINEMAREG_METADATA_PROVIDER: ${CINEMAREG_METADATA_PROVIDER:-}
-      CINEMAREG_METADATA_API_KEY: ${CINEMAREG_METADATA_API_KEY:-}
     ports:
       - "${CINEMAREG_MESSAGE_HANDLER_PORT:-8083}:8082"
     depends_on:

@@ -14,8 +14,7 @@ type Env struct {
 	AMQP  AMQP  `envconfig:"amqp"`
 	Relay Relay `envconfig:"relay"`
 
-	Group GroupClient `envconfig:"group"`
-	Seed  Seed        `envconfig:"seed"`
+	Seed Seed `envconfig:"seed"`
 }
 
 type App struct {
@@ -58,11 +57,6 @@ type Relay struct {
 	LockTimeout    time.Duration `envconfig:"lock_timeout" default:"1s"`
 }
 
-type GroupClient struct {
-	GRPCAddress string        `envconfig:"grpc_address" default:"group-service:8081"`
-	Timeout     time.Duration `envconfig:"timeout" default:"5s"`
-}
-
 type Seed struct {
 	AdminAccountID string `envconfig:"admin_account_id"`
 }
@@ -79,9 +73,6 @@ func (c Env) Validate() error {
 	}
 	if c.MySQL.Address == "" || c.MySQL.Database == "" || c.MySQL.User == "" || c.AMQP.URL == "" || c.AMQP.Queue == "" || c.HTTP.Address == "" || c.GRPC.Address == "" {
 		return errors.New("database, broker and server configuration must not be empty")
-	}
-	if c.Group.GRPCAddress == "" || c.Group.Timeout <= 0 {
-		return errors.New("group client must be configured")
 	}
 	if c.Seed.AdminAccountID != "" {
 		if _, err := uuid.Parse(c.Seed.AdminAccountID); err != nil {

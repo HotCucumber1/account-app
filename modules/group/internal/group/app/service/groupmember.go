@@ -36,7 +36,11 @@ func (s *GroupMemberService) CreateGroup(ctx context.Context, input app.ShareGro
 		if err != nil {
 			return err
 		}
-		return s.dispatcher.Dispatch(ctx, model.ModuleShareGroupCreated{GroupID: input.GroupID, RoleID: input.RoleID})
+		return s.dispatcher.Dispatch(ctx, model.ModuleShareGroupCreated{
+			GroupID:    input.GroupID,
+			RoleID:     input.RoleID,
+			AccountIDs: input.AccountIDs,
+		})
 	})
 	if err == nil || !isLogicError(err) {
 		return err

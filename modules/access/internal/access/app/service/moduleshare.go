@@ -19,6 +19,7 @@ const maxGroupNameLength = 255
 type ModuleShareService struct {
 	unitOfWork UnitOfWork
 	roles      repo.RoleRepository
+	sources    repo.SourceRepository
 	access     *domainservice.AccessService
 	dispatcher domainservice.EventDispatcher
 }
@@ -26,18 +27,18 @@ type ModuleShareService struct {
 func NewModuleShareService(
 	unitOfWork UnitOfWork,
 	roles repo.RoleRepository,
+	sources repo.SourceRepository,
 	access *domainservice.AccessService,
 	dispatcher domainservice.EventDispatcher,
 ) *ModuleShareService {
 	return &ModuleShareService{
 		unitOfWork: unitOfWork,
 		roles:      roles,
+		sources:    sources,
 		access:     access,
 		dispatcher: dispatcher,
 	}
 }
-
-// TODO сильно зависим от групп, т.к. каждый раз чекаем группы в каждом запросе
 
 func (s *ModuleShareService) GrantModuleAccess(ctx context.Context, input app.StartModuleShareInput) (uuid.UUID, error) {
 	groupName := strings.TrimSpace(input.GroupName)
@@ -65,17 +66,25 @@ func (s *ModuleShareService) GrantModuleAccess(ctx context.Context, input app.St
 	return groupID, nil
 }
 
-func (s *ModuleShareService) GrantToGroup(ctx context.Context, groupID, roleID uuid.UUID) error {
+func (s *ModuleShareService) GrantToGroup(ctx context.Context, groupID, roleID uuid.UUID, accountIDs []uuid.UUID) error {
 	return s.unitOfWork.Execute(ctx, func(ctx context.Context) error {
 		err := s.access.Grant(ctx, model.Subject{Type: model.SubjectGroup, ID: groupID}, roleID)
-		if !errors.Is(err, domain.ErrRoleNotFound) {
+		if errors.Is(err, domain.ErrRoleNotFound) {
+			return s.dispatcher.Dispatch(ctx, model.ModuleShareFailed{
+				GroupID: groupID,
+				RoleID:  roleID,
+				Reason:  err.Error(),
+			})
+		}
+		if err != nil {
 			return err
 		}
-		return s.dispatcher.Dispatch(ctx, model.ModuleShareFailed{
-			GroupID: groupID,
-			RoleID:  roleID,
-			Reason:  err.Error(),
-		})
+		for _, accountID := range accountIDs {
+			if _, err := s.sources.Store(ctx, accountID, roleID, groupID); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

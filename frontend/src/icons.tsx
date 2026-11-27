@@ -74,3 +74,11 @@ export const KeyIcon = svg(
         <path d="m10.8 12.2 8.2-8.2M17 6l2.5 2.5M14.5 8.5 17 11"/>
     </>,
 )
+
+export const FilmIcon = svg(
+    <>
+        <rect x="3" y="5" width="18" height="14" rx="2"/>
+        <path d="M7 5v14M17 5v14"/>
+        <path d="M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>
+    </>,
+)

@@ -71,9 +71,14 @@ Exchange `domain-event`, routing key `cinemareg.<EventType>`: `MovieAdded`,
 - Без ключа (или при `manual`) провайдер отключается: `/movies/suggest`
   возвращает пустой список, добавление фильма работает только с ручным вводом
   (FR-24), pipeline не зависит от внешнего API.
-- Ключ подставляется через переменные окружения: в `compose.yaml` —
-  `CINEMAREG_METADATA_API_KEY`; для локального запуска:
-  `CINEMAREG_METADATA_PROVIDER=tmdb CINEMAREG_METADATA_API_KEY=... mise run local-up`.
+- Ключ подставляется через файл `modules/cinemareg/.env` (не коммитится,
+  подключается в `compose.yaml` через `env_file`):
+  ```sh
+  CINEMAREG_METADATA_PROVIDER=tmdb
+  CINEMAREG_METADATA_API_KEY=<ключ>
+  ```
+  После правки файла перезапустите сервисы модуля (`mise run local-up` или
+  `docker compose ... up -d --force-recreate cinemareg-service`).
   Секреты в репозиторий не коммитятся.
 - Выбор подсказки → `POST /movies` с `externalId` (`tmdb:12345`) — поля
   карточки предзаполняются; всё остаётся редактируемым (FR-25).

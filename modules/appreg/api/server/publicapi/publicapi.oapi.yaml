@@ -1,0 +1,81 @@
+openapi: 3.0.0
+info:
+  version: 1.0.0
+  title: AppReg service public API
+  x-api-identifier: appregpublicapi
+paths:
+  /api/public/v1/products:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: ListProducts
+      responses:
+        "200":
+          description: Registered products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+  /api/public/v1/products/{productId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: GetProduct
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Product"
+        "404":
+          description: Product not found
+
+components:
+  parameters:
+    AccountID:
+      name: X-Account-ID
+      in: header
+      required: true
+      description: Authenticated account, set by the API gateway
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Product:
+      description: Product
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Product"
+
+  schemas:
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        entrypoint:
+          type: string
+        resource:
+          type: string
+        actions:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - name
+        - description
+        - resource

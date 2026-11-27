@@ -22,6 +22,7 @@ type AccessService struct {
 	rolesRepo       repo.RoleRepository
 	permissionsRepo repo.PermissionRepository
 	assignmentsRepo repo.AssignmentRepository
+	sourcesRepo     repo.SourceRepository
 	dispatcher      EventDispatcher
 }
 
@@ -29,12 +30,14 @@ func NewAccessService(
 	roles repo.RoleRepository,
 	permissions repo.PermissionRepository,
 	assignments repo.AssignmentRepository,
+	sources repo.SourceRepository,
 	dispatcher EventDispatcher,
 ) *AccessService {
 	return &AccessService{
 		rolesRepo:       roles,
 		permissionsRepo: permissions,
 		assignmentsRepo: assignments,
+		sourcesRepo:     sources,
 		dispatcher:      dispatcher,
 	}
 }
@@ -102,7 +105,7 @@ func (s *AccessService) Grant(ctx context.Context, subject model.Subject, roleID
 	if err != nil {
 		return err
 	}
-	added, err := s.assignmentsRepo.Add(ctx, subject, roleID)
+	added, err := s.addAssignment(ctx, subject, roleID)
 	if err != nil || !added {
 		return err
 	}
@@ -110,7 +113,7 @@ func (s *AccessService) Grant(ctx context.Context, subject model.Subject, roleID
 }
 
 func (s *AccessService) Revoke(ctx context.Context, subject model.Subject, roleID uuid.UUID) error {
-	removed, err := s.assignmentsRepo.Remove(ctx, subject, roleID)
+	removed, err := s.removeAssignment(ctx, subject, roleID)
 	if err != nil {
 		return err
 	}
@@ -121,7 +124,7 @@ func (s *AccessService) Revoke(ctx context.Context, subject model.Subject, roleI
 }
 
 func (s *AccessService) RevokeAll(ctx context.Context, subject model.Subject) error {
-	roleIDs, err := s.assignmentsRepo.RoleIDs(ctx, subject)
+	roleIDs, err := s.subjectRoleIDs(ctx, subject)
 	if err != nil {
 		return err
 	}
@@ -131,7 +134,34 @@ func (s *AccessService) RevokeAll(ctx context.Context, subject model.Subject) er
 			return err
 		}
 	}
+	if subject.Type == model.SubjectGroup {
+		return s.sourcesRepo.RemoveByGroup(ctx, subject.ID)
+	}
 	return nil
+}
+
+func (s *AccessService) addAssignment(ctx context.Context, subject model.Subject, roleID uuid.UUID) (bool, error) {
+	if subject.Type == model.SubjectUser {
+		return s.sourcesRepo.Store(ctx, subject.ID, roleID, model.DirectSourceGroupID)
+	}
+	return s.assignmentsRepo.Add(ctx, subject, roleID)
+}
+
+func (s *AccessService) removeAssignment(ctx context.Context, subject model.Subject, roleID uuid.UUID) (bool, error) {
+	if subject.Type == model.SubjectUser {
+		return s.sourcesRepo.Remove(ctx, subject.ID, roleID, model.DirectSourceGroupID)
+	}
+	if err := s.sourcesRepo.RemoveByGroupAndRole(ctx, subject.ID, roleID); err != nil {
+		return false, err
+	}
+	return s.assignmentsRepo.Remove(ctx, subject, roleID)
+}
+
+func (s *AccessService) subjectRoleIDs(ctx context.Context, subject model.Subject) ([]uuid.UUID, error) {
+	if subject.Type == model.SubjectUser {
+		return s.sourcesRepo.RoleIDs(ctx, subject.ID)
+	}
+	return s.assignmentsRepo.RoleIDs(ctx, subject)
 }
 
 func validName(value string) bool {

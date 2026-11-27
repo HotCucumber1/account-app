@@ -42,8 +42,9 @@ func (MemberRemoved) EventName() string {
 }
 
 type ModuleShareGroupCreated struct {
-	GroupID uuid.UUID
-	RoleID  uuid.UUID
+	GroupID    uuid.UUID
+	RoleID     uuid.UUID
+	AccountIDs []uuid.UUID
 }
 
 func (ModuleShareGroupCreated) EventName() string {

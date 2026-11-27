@@ -1,9 +1,10 @@
 # Frontend
 
-React-приложение (Vite + TypeScript + react-router-dom), единый SPA для личного кабинета
-и админ-консоли auth, account, access и group. Раздаётся nginx (`compose.yaml`, сервис
-`product-frontend`) и открывается через gateway: `http://localhost/`. Запросы к API идут
-на тот же origin (`/auth`, `/account`, `/access`, `/group`), CORS не нужен.
+React-приложение (Vite + TypeScript + react-router-dom), единый SPA для личного кабинета,
+админ-консоли auth, account, access и group и продуктовых страниц (кинорегистр). Раздаётся
+nginx (`compose.yaml`, сервис `product-frontend`) и открывается через gateway:
+`http://localhost/`. Запросы к API идут на тот же origin (`/auth`, `/account`, `/access`,
+`/group`, `/appreg`, `/cinemareg`), CORS не нужен.
 
 ## Роуты
 
@@ -13,6 +14,8 @@ React-приложение (Vite + TypeScript + react-router-dom), единый 
 | `/register` | Регистрация   | все                           |
 | `/`       | Профиль         | авторизованные                |
 | `/product`| Продукт         | авторизованные с `module.product:access` |
+| `/cinemareg` | Кинорегистр (каталог фильмов) | авторизованные с `module.cinemareg:access` |
+| `/cinemareg/movies/:movieId` | Карточка фильма | авторизованные с `module.cinemareg:access` |
 | `/share`  | Выдать модуль   | только админ (`access:admin`) |
 | `/groups` | Группы          | только админ (`access:admin`) |
 | `/roles`  | Роли и права    | только админ (`access:admin`) |
@@ -28,14 +31,16 @@ React-приложение (Vite + TypeScript + react-router-dom), единый 
 
 ## Структура
 
-- `src/api.ts` — HTTP-клиент и типы (auth, account, access, group).
+- `src/api.ts` — HTTP-клиент и типы (auth, account, access, group, appreg, cinemareg).
 - `src/auth.tsx` — сессия (токен + аккаунт), провайдер `AuthProvider`.
 - `src/admin.tsx` — проверка права `access.admin`, провайдер `AdminProvider`.
 - `src/toast.tsx` — всплывающие уведомления.
+- `src/cinemareg.ts` — подписи статусов просмотра и типов ссылок кинорегистра.
 - `src/components/Layout.tsx` — каркас: сайдбар с навигацией и топбар.
 - `src/components/SubjectRoles.tsx` — блок «роли субъекта» (выдача/отзыв), общий для
   страниц «Группы» и «Пользователи».
-- `src/pages/` — страницы: профиль, выдача модуля, группы, роли и права, пользователи.
+- `src/pages/` — страницы: профиль, кинорегистр (каталог и карточка фильма), выдача
+  модуля, группы, роли и права, пользователи.
 - `src/styles.css` — дизайн-система (тёмная тема, glassmorphism).
 
 ## Разработка и сборка

@@ -7,7 +7,6 @@ import (
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
 
-	"github.com/distributed-programming-2026/lib/common/grpcx"
 	"github.com/distributed-programming-2026/lib/common/uowx"
 
 	"access/internal/access/app"
@@ -17,7 +16,6 @@ import (
 	"access/internal/access/domain/model"
 	domainservice "access/internal/access/domain/service"
 	infraevent "access/internal/access/infra/event"
-	"access/internal/access/infra/group"
 	"access/internal/access/infra/mysql/query"
 	"access/internal/access/infra/mysql/repository"
 )
@@ -26,33 +24,31 @@ type services struct {
 	service      *appservice.AccessService
 	checker      *appservice.AccessChecker
 	moduleShare  *appservice.ModuleShareService
+	membership   *appservice.GroupMembershipService
 	queryService appquery.AccessQueryService
 }
 
-func newServices(conf config.Env, db *database, dispatcher event.Dispatcher) (*services, grpcx.Connections, error) {
-	var conns grpcx.Connections
-	groupConn, err := conns.Dial(conf.Group.GRPCAddress)
-	if err != nil {
-		return nil, nil, err
-	}
-	groupProvider := group.NewClient(groupConn, conf.Group.Timeout)
-
+func newServices(_ config.Env, db *database, dispatcher event.Dispatcher) (*services, error) {
 	unitOfWork := uowx.NewUnitOfWork(db.unit)
 	eventDispatcher := infraevent.NewDispatcher(infraevent.NewDispatcherFactory(appID, dispatcher))
 	roles := repository.NewRoleRepository(db.unit)
+	assignments := repository.NewAssignmentRepository(db.unit)
+	sources := repository.NewSourceRepository(db.unit)
 	accessService := domainservice.NewAccessService(
 		roles,
 		repository.NewPermissionRepository(db.unit),
-		repository.NewAssignmentRepository(db.unit),
+		assignments,
+		sources,
 		eventDispatcher,
 	)
 	queryService := query.NewAccessQueryService(db.unit)
 	return &services{
-		service:      appservice.NewAccessService(unitOfWork, groupProvider, accessService),
-		checker:      appservice.NewAccessChecker(queryService, groupProvider),
-		moduleShare:  appservice.NewModuleShareService(unitOfWork, roles, accessService, eventDispatcher),
+		service:      appservice.NewAccessService(unitOfWork, accessService),
+		checker:      appservice.NewAccessChecker(queryService),
+		moduleShare:  appservice.NewModuleShareService(unitOfWork, roles, sources, accessService, eventDispatcher),
+		membership:   appservice.NewGroupMembershipService(unitOfWork, assignments, sources),
 		queryService: queryService,
-	}, conns, nil
+	}, nil
 }
 
 func seedAdmin(ctx context.Context, logger *slog.Logger, conf config.Seed, s *services) error {

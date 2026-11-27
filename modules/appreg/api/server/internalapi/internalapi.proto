@@ -1,0 +1,30 @@
+syntax = "proto3";
+package appregInternalAPI;
+
+option go_package = "/.;appreginternalapi";
+
+service AppRegService {
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
+  rpc GetProduct(GetProductRequest) returns (Product);
+}
+
+message ListProductsRequest {
+}
+
+message ListProductsResponse {
+  repeated Product Products = 1;
+}
+
+message GetProductRequest {
+  string ProductID = 1;
+}
+
+message Product {
+  string ID = 1;
+  string Name = 2;
+  string Description = 3;
+  string Icon = 4;
+  string Entrypoint = 5;
+  string Resource = 6;
+  repeated string Actions = 7;
+}

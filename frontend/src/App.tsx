@@ -5,6 +5,8 @@ import {ProtectedRoute} from './ProtectedRoute'
 import {CabinetPage} from './pages/CabinetPage'
 import {GroupsPage} from './pages/GroupsPage'
 import {LoginPage} from './pages/LoginPage'
+import {MoviePage} from './pages/MoviePage'
+import {MoviesPage} from './pages/MoviesPage'
 import {ProductPage} from './pages/ProductPage'
 import {RegisterPage} from './pages/RegisterPage'
 import {RolesPage} from './pages/RolesPage'
@@ -30,6 +32,8 @@ export function App() {
             <Route path="/register" element={<div className="container"><RegisterPage/></div>}/>
             <Route path="/" element={guarded(<Layout><CabinetPage/></Layout>)}/>
             <Route path="/product" element={guarded(<ProductPage/>)}/>
+            <Route path="/cinemareg" element={guarded(<Layout><MoviesPage/></Layout>)}/>
+            <Route path="/cinemareg/movies/:movieId" element={guarded(<Layout><MoviePage/></Layout>)}/>
             <Route path="/users" element={adminGuarded(<UsersPage/>)}/>
             <Route path="/groups" element={adminGuarded(<GroupsPage/>)}/>
             <Route path="/roles" element={adminGuarded(<RolesPage/>)}/>

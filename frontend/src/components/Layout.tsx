@@ -3,10 +3,11 @@ import {Link, NavLink, useNavigate} from 'react-router-dom'
 import {useAuth} from '../auth'
 import {useAdmin} from '../admin'
 import {errorMessage, useToast} from '../toast'
-import {GroupsIcon, HomeIcon, LogoutIcon, RolesIcon, ShareIcon, UsersIcon} from '../icons'
+import {FilmIcon, GroupsIcon, HomeIcon, LogoutIcon, RolesIcon, ShareIcon, UsersIcon} from '../icons'
 
 const nav = [
     {to: '/', label: 'Профиль', icon: HomeIcon, end: true},
+    {to: '/cinemareg', label: 'Кинорегистр', icon: FilmIcon},
     {to: '/share', label: 'Выдать модуль', icon: ShareIcon},
     {to: '/groups', label: 'Группы', icon: GroupsIcon},
     {to: '/roles', label: 'Роли и права', icon: RolesIcon},

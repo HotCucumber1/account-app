@@ -26,6 +26,7 @@ import (
 	"access/api/server/publicapi"
 	accountinternalapi "account/api/server/internalapi"
 	groupinternalapi "group/api/server/internalapi"
+	grouppublicapi "group/api/server/publicapi"
 )
 
 func dial(t *testing.T, module string) *grpc.ClientConn {
@@ -133,4 +134,62 @@ func checkAccess(t *testing.T, accountID, resource, action string) bool {
 	}, grpc.WaitForReady(true))
 	require.NoError(t, err)
 	return response.Allowed
+}
+
+func groupPublicClient(t *testing.T) *grouppublicapi.ClientWithResponses {
+	t.Helper()
+	client, err := grouppublicapi.NewClientWithResponses("http://" + env.App("group").HTTPAddress)
+	require.NoError(t, err)
+	return client
+}
+
+func createGroup(t *testing.T, name string) string {
+	t.Helper()
+	response, err := groupPublicClient(t).CreateGroupWithResponse(t.Context(),
+		&grouppublicapi.CreateGroupParams{XAccountID: admin()},
+		grouppublicapi.CreateGroupJSONRequestBody{Name: name},
+	)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
+	return response.JSON201.Id.String()
+}
+
+func grantRoleToGroup(t *testing.T, groupID, roleID string) {
+	t.Helper()
+	_, err := accessClient(t).GrantRole(t.Context(), &accessinternalapi.RoleAssignment{
+		SubjectType: accessinternalapi.SubjectType_SUBJECT_TYPE_GROUP,
+		SubjectID:   groupID,
+		RoleID:      roleID,
+	}, grpc.WaitForReady(true))
+	require.NoError(t, err)
+}
+
+func addGroupMember(t *testing.T, groupID, accountID string) {
+	t.Helper()
+	gid, err := uuid.Parse(groupID)
+	require.NoError(t, err)
+	aid, err := uuid.Parse(accountID)
+	require.NoError(t, err)
+	response, err := groupPublicClient(t).AddGroupMemberWithResponse(t.Context(),
+		grouppublicapi.GroupID(gid),
+		&grouppublicapi.AddGroupMemberParams{XAccountID: admin()},
+		grouppublicapi.AddGroupMemberJSONRequestBody{AccountId: openapitypes.UUID(aid)},
+	)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+}
+
+func removeGroupMember(t *testing.T, groupID, accountID string) {
+	t.Helper()
+	gid, err := uuid.Parse(groupID)
+	require.NoError(t, err)
+	aid, err := uuid.Parse(accountID)
+	require.NoError(t, err)
+	response, err := groupPublicClient(t).RemoveGroupMemberWithResponse(t.Context(),
+		grouppublicapi.GroupID(gid),
+		openapitypes.UUID(aid),
+		&grouppublicapi.RemoveGroupMemberParams{XAccountID: admin()},
+	)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
 }

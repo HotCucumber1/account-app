@@ -279,8 +279,6 @@ func equalGenres(left, right []string) bool {
 	return true
 }
 
-// enrich fills missing movie attributes from the metadata provider (FR-20, FR-23, FR-24).
-// Failures are never propagated: the movie is added with manual data only.
 func (s *Service) enrich(ctx context.Context, input AddMovieInput) AddMovieInput {
 	if s.metadata == nil || input.PosterURL != "" && input.ExternalID == "" {
 		return input

@@ -1,0 +1,22 @@
+kind: appreg/products/v1
+# Реестр продуктов. Каждый продукт доступен по своему хосту и должен иметь
+# уникальные id и access.resource. Пример:
+#
+# products:
+#   - id: slides
+#     name: Slides
+#     description: Презентации
+#     icon: slides
+#     entrypoint: /slides/
+#     access:
+#       resource: slides
+#       actions: [ view, edit ]
+products:
+  - id: cinemareg
+    name: Кинорегистр
+    description: Персональный каталог фильмов с оценками, заметками и ссылками на просмотр
+    icon: cinemareg
+    entrypoint: /cinemareg/
+    access:
+      resource: module.cinemareg
+      actions: [ access ]

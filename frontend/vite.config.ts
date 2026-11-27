@@ -8,6 +8,8 @@ const proxy = {
     '/account/api': {target: gateway, changeOrigin: true},
     '/access/api': {target: gateway, changeOrigin: true},
     '/group/api': {target: gateway, changeOrigin: true},
+    '/appreg/api': {target: gateway, changeOrigin: true},
+    '/cinemareg/api': {target: gateway, changeOrigin: true},
 }
 
 export default defineConfig({

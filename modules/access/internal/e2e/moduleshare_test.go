@@ -85,6 +85,8 @@ func TestModuleShareRejectsUnknownRole(t *testing.T) {
 
 func TestSeededPlatformAdmin(t *testing.T) {
 	require.True(t, checkAccess(t, seededAdmin, "access", "admin"))
+	// Админ платформы пускают в любые ресурсы модулей.
+	require.True(t, checkAccess(t, seededAdmin, "module.cinemareg", actionAccess))
 	require.False(t, checkAccess(t, uuid.NewV7().String(), "access", "admin"))
 	require.Equal(t, http.StatusUnauthorized, intercept(t, "", moduleID))
 }

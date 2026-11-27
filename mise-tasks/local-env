@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -53,6 +54,15 @@ def build_frontend(root, env):
     subprocess.run(["npm", "run", "build"], cwd=frontend, env=env, check=True)
 
 
+def host_port_available(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("0.0.0.0", port))
+            return True
+        except OSError:
+            return False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["up", "down", "ps", "config", "logs"])
@@ -74,7 +84,7 @@ def main():
     next_port = 8081
     for key in keys:
         if key not in env:
-            while next_port in used_ports:
+            while next_port in used_ports or not host_port_available(next_port):
                 next_port += 1
             if next_port >= 65536:
                 sys.exit("No local ports available")
@@ -107,6 +117,8 @@ def main():
                 compose("exec", "-T", "mysql", "sh", "-c", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --user=root', input=init_sql.read_text(), text=True)
         if not args.infra_only:
             compose("up", "-d", "--build", "--wait")
+            compose("restart", "gateway")
+            compose("up", "-d", "--wait", "gateway")
             print(f"gateway: HTTP={env.get('LOCAL_GATEWAY_PORT', '80')}, health={env.get('LOCAL_GATEWAY_HEALTH_PORT', '15000')}")
             for path in modules:
                 prefix = path.parent.name.upper()

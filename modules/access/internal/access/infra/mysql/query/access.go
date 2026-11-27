@@ -45,10 +45,30 @@ func (s *accessQueryService) ListRoles(ctx context.Context) ([]app.RoleData, err
 }
 
 func (s *accessQueryService) ListSubjectRoles(ctx context.Context, subject model.Subject) ([]app.RoleData, error) {
+	if subject.Type == model.SubjectUser {
+		return s.roles(ctx, "role.list-by-account", `
+			SELECT 
+			    r.id, 
+			    r.name,
+			    r.description 
+			FROM 
+			    role r
+				INNER JOIN role_assignment_source ras ON ras.role_id = r.id
+			WHERE 
+			    ras.account_id = ?
+			ORDER BY r.name
+		`, dbuuid.From(subject.ID))
+	}
 	return s.roles(ctx, "role.list-by-subject", `
-			SELECT r.id, r.name, r.description FROM role r
-			JOIN role_assignment ra ON ra.role_id = r.id
-			WHERE ra.subject_type = ? AND ra.subject_id = ?
+			SELECT 
+			    r.id,
+			    r.name, 
+			    r.description 
+			FROM
+			    role r
+				INNER JOIN role_assignment ra ON ra.role_id = r.id
+			WHERE 
+			    ra.subject_type = ? AND ra.subject_id = ?
 			ORDER BY r.name
 		`,
 		string(subject.Type),
@@ -72,25 +92,40 @@ func (s *accessQueryService) ListPermissions(ctx context.Context) ([]app.Permiss
 	})
 }
 
-func (s *accessQueryService) HasPermission(ctx context.Context, subjects []model.Subject, resource, action string) (bool, error) {
-	if len(subjects) == 0 {
-		return false, nil
-	}
-	args := make([]any, 0, 3+2*len(subjects))
-	args = append(args, resource, action, model.WildcardAction)
-	for _, subject := range subjects {
-		args = append(args, string(subject.Type), dbuuid.From(subject.ID))
+func (s *accessQueryService) HasPermission(ctx context.Context, subject model.Subject, resource, action string) (bool, error) {
+	if subject.Type == model.SubjectUser {
+		return s.hasUserPermission(ctx, subject.ID, resource, action)
 	}
 	return uowx.Query(ctx, s.unitOfWork, func(client mysql.ClientContext) (bool, error) {
 		var allowed bool
-		err := client.GetContext(ctx, "access.has-permission", &allowed, `
+		err := client.GetContext(ctx, "access.has-group-permission", &allowed, `
 			SELECT EXISTS(
     			SELECT 1 FROM role_assignment ra
     			INNER JOIN role_permission rp ON rp.role_id = ra.role_id
     			INNER JOIN permission p ON p.id = rp.permission_id
-    			WHERE p.resource = ? AND p.action IN (?, ?)
-      			AND (ra.subject_type, ra.subject_id) IN (`+sqlutil.Rows(len(subjects), 2)+`)
-			)`, args...)
+    			WHERE p.resource IN (?, ?) AND p.action IN (?, ?)
+       			  AND ra.subject_type = ? AND ra.subject_id = ?
+			)`,
+			resource, model.WildcardResource, action, model.WildcardAction,
+			string(subject.Type), dbuuid.From(subject.ID),
+		)
+		return allowed, errors.WithStack(err)
+	})
+}
+
+func (s *accessQueryService) hasUserPermission(ctx context.Context, accountID uuid.UUID, resource, action string) (bool, error) {
+	return uowx.Query(ctx, s.unitOfWork, func(client mysql.ClientContext) (bool, error) {
+		var allowed bool
+		err := client.GetContext(ctx, "access.has-user-permission", &allowed, `
+			SELECT EXISTS(
+    			SELECT 1 FROM role_assignment_source ras
+    			INNER JOIN role_permission rp ON rp.role_id = ras.role_id
+    			INNER JOIN permission p ON p.id = rp.permission_id
+    			WHERE p.resource IN (?, ?) AND p.action IN (?, ?)
+       			  AND ras.account_id = ?
+			)`,
+			resource, model.WildcardResource, action, model.WildcardAction, dbuuid.From(accountID),
+		)
 		return allowed, errors.WithStack(err)
 	})
 }

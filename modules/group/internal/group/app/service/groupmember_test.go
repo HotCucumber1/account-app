@@ -140,7 +140,7 @@ func TestModuleShareCreatesGroupWithMembers(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, f.groups, input.GroupID)
 	require.Contains(t, f.memberships, membership{input.GroupID, f.account})
-	require.Equal(t, model.ModuleShareGroupCreated{GroupID: input.GroupID, RoleID: input.RoleID}, f.dispatcher.last())
+	require.Equal(t, model.ModuleShareGroupCreated{GroupID: input.GroupID, RoleID: input.RoleID, AccountIDs: input.AccountIDs}, f.dispatcher.last())
 }
 
 func TestModuleShareRejectsUnknownAccount(t *testing.T) {

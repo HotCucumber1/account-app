@@ -34,6 +34,137 @@ export type Group = {
 
 export type SubjectType = 'user' | 'group'
 
+export type WatchStatus = 'planned' | 'watching' | 'watched' | 'dropped'
+
+export type LinkKind = 'streaming' | 'download' | 'trailer' | 'other'
+
+export type Note = {
+    id: string
+    movieId: string
+    body: string
+    createdAt: string
+    updatedAt: string
+}
+
+export type WatchLink = {
+    id: string
+    movieId: string
+    url: string
+    kind: LinkKind
+    label?: string
+    isPrimary: boolean
+    createdAt: string
+}
+
+export type Movie = {
+    id: string
+    accountId: string
+    title: string
+    originalTitle?: string
+    year?: number | null
+    genres?: string[]
+    director?: string
+    description?: string
+    posterUrl?: string
+    externalId?: string
+    status: WatchStatus
+    rating?: number | null
+    notes: Note[]
+    links: WatchLink[]
+    createdAt: string
+    updatedAt: string
+}
+
+export type MovieCreate = {
+    title: string
+    originalTitle?: string
+    year?: number
+    genres?: string[]
+    director?: string
+    description?: string
+    posterUrl?: string
+    externalId?: string
+    status?: WatchStatus
+}
+
+export type MovieUpdate = {
+    title?: string
+    originalTitle?: string
+    year?: number
+    genres?: string[]
+    director?: string
+    description?: string
+    posterUrl?: string
+    status?: WatchStatus
+    rating?: number
+}
+
+export type NoteCreate = {
+    body: string
+}
+
+export type WatchLinkCreate = {
+    url: string
+    kind?: LinkKind
+    label?: string
+    isPrimary?: boolean
+}
+
+export type WatchLinkUpdate = {
+    url?: string
+    kind?: LinkKind
+    label?: string
+    isPrimary?: boolean
+}
+
+export type Suggestion = {
+    externalId: string
+    title: string
+    originalTitle?: string
+    year?: number | null
+    genres?: string[]
+    director?: string
+    description?: string
+    posterUrl?: string
+}
+
+export type CatalogStats = {
+    total: number
+    byStatus: Record<WatchStatus, number>
+    averageRating?: number | null
+    averageRatingSince?: number | null
+}
+
+export type MovieFilters = {
+    status?: WatchStatus
+    genre?: string
+    q?: string
+    minRating?: number
+    sort?: 'added_at' | 'title' | 'rating'
+    order?: 'asc' | 'desc'
+    limit?: number
+    offset?: number
+}
+
+export type MovieList = {
+    items: Movie[]
+    total: number
+}
+
+export type SuggestionList = {
+    items: Suggestion[]
+}
+
+export type Product = {
+    id: string
+    name: string
+    description: string
+    icon?: string
+    entrypoint?: string
+    resource: string
+    actions?: string[]
+}
+
 export class ApiError extends Error {
     constructor(
         readonly status: number,
@@ -76,6 +207,19 @@ function safeParse(text: string): unknown {
 const auth = '/auth/api/public/v1/auth'
 const access = '/access/api/public/v1'
 const groups = '/group/api/public/v1/groups'
+const cinemareg = '/cinemareg/api/public/v1'
+const appreg = '/appreg/api/public/v1'
+
+function query(params: Record<string, string | number | undefined>): string {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== '') {
+            search.set(key, String(value))
+        }
+    }
+    const text = search.toString()
+    return text ? `?${text}` : ''
+}
 
 export const api = {
     register: (email: string, password: string, name: string) =>
@@ -117,4 +261,41 @@ export const api = {
         request<void>('POST', `${groups}/${id}/members`, token, {accountId}),
     removeGroupMember: (token: string, id: string, memberId: string) =>
         request<void>('DELETE', `${groups}/${id}/members/${memberId}`, token),
+
+    listMovies: (token: string, filters: MovieFilters = {}) =>
+        request<MovieList>('GET', `${cinemareg}/movies${query({
+            status: filters.status,
+            genre: filters.genre,
+            q: filters.q,
+            min_rating: filters.minRating,
+            sort: filters.sort,
+            order: filters.order,
+            limit: filters.limit,
+            offset: filters.offset,
+        })}`, token),
+    suggestMovies: (token: string, q: string) =>
+        request<SuggestionList>('GET', `${cinemareg}/movies/suggest${query({q})}`, token),
+    addMovie: (token: string, movie: MovieCreate) => request<Movie>('POST', `${cinemareg}/movies`, token, movie),
+    getMovie: (token: string, id: string) => request<Movie>('GET', `${cinemareg}/movies/${id}`, token),
+    updateMovie: (token: string, id: string, patch: MovieUpdate) =>
+        request<Movie>('PATCH', `${cinemareg}/movies/${id}`, token, patch),
+    deleteMovie: (token: string, id: string) => request<void>('DELETE', `${cinemareg}/movies/${id}`, token),
+
+    addNote: (token: string, movieId: string, body: string) =>
+        request<Note>('POST', `${cinemareg}/movies/${movieId}/notes`, token, {body}),
+    updateNote: (token: string, movieId: string, noteId: string, body: string) =>
+        request<Note>('PATCH', `${cinemareg}/movies/${movieId}/notes/${noteId}`, token, {body}),
+    deleteNote: (token: string, movieId: string, noteId: string) =>
+        request<void>('DELETE', `${cinemareg}/movies/${movieId}/notes/${noteId}`, token),
+
+    addWatchLink: (token: string, movieId: string, link: WatchLinkCreate) =>
+        request<WatchLink>('POST', `${cinemareg}/movies/${movieId}/links`, token, link),
+    updateWatchLink: (token: string, movieId: string, linkId: string, patch: WatchLinkUpdate) =>
+        request<WatchLink>('PATCH', `${cinemareg}/movies/${movieId}/links/${linkId}`, token, patch),
+    deleteWatchLink: (token: string, movieId: string, linkId: string) =>
+        request<void>('DELETE', `${cinemareg}/movies/${movieId}/links/${linkId}`, token),
+
+    getCatalogStats: (token: string) => request<CatalogStats>('GET', `${cinemareg}/stats`, token),
+
+    listProducts: (token: string) => request<Product[]>('GET', `${appreg}/products`, token),
 }

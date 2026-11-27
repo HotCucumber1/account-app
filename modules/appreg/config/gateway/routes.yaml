@@ -1,0 +1,12 @@
+kind: gateway/service/v1
+name: appreg
+weight: 100
+routes:
+  - pattern: '^/appreg/api/public/v1/products(/.*)?$'
+    rewrite:
+      old: '^/appreg/(.*)$'
+      new: '/$1'
+    target: appreg-service:8082
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor

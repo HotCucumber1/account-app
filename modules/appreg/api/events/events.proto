@@ -1,0 +1,18 @@
+syntax = "proto3";
+package appregEvents;
+
+option go_package = "/.;appregevents";
+
+message Product {
+  string ID = 1;
+  string Name = 2;
+  string Description = 3;
+  string Icon = 4;
+  string Entrypoint = 5;
+  string Resource = 6;
+  repeated string Actions = 7;
+}
+
+message ProductsSynced {
+  repeated Product Products = 1;
+}

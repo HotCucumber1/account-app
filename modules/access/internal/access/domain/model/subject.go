@@ -15,6 +15,8 @@ const (
 	SubjectGroup SubjectType = "group"
 )
 
+var DirectSourceGroupID = uuid.UUID{}
+
 type Subject struct {
 	Type SubjectType
 	ID   uuid.UUID

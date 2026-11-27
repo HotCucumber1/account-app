@@ -44,13 +44,10 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return err
 	}
 
-	s, conns, err := newServices(conf, db, dispatcher)
+	s, err := newServices(conf, db, dispatcher)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		err = errors.Join(err, conns.Close())
-	}()
 
 	err = seedAdmin(ctx, logger, conf.Seed, s)
 	if err != nil {

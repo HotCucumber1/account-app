@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// rateLimiter is a simple sliding-window limiter shared by all provider requests (FR-26).
 type rateLimiter struct {
 	interval time.Duration
 	mu       sync.Mutex

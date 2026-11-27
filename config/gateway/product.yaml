@@ -42,3 +42,29 @@ routes:
         parameters:
           resource: access
           action: admin
+
+  - pattern: '^/cinemareg/?$'
+    rewrite:
+      old: '^/cinemareg/?$'
+      new: '/index.html'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access
+
+  - pattern: '^/cinemareg/movies/.+$'
+    rewrite:
+      old: '^/cinemareg(/.*)$'
+      new: '/index.html'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.cinemareg
+          action: access
