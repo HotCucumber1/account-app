@@ -1,0 +1,9 @@
+syntax = "proto3";
+package cinemaregEvents;
+
+option go_package = "/.;cinemaregevents";
+
+message Echo {
+  string ID = 1;
+  string Body = 2;
+}

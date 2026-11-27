@@ -1,0 +1,33 @@
+services:
+  cinemareg-service:
+    image: distributed-programming-cinemareg:local
+    build:
+      context: ./modules/cinemareg
+      dockerfile: Dockerfile
+    environment:
+      CINEMAREG_MYSQL_ADDRESS: mysql:3306
+      CINEMAREG_AMQP_URL: amqp://local:local@rabbitmq:5672/
+    ports:
+      - "${CINEMAREG_GRPC_PORT:-8081}:8081"
+      - "${CINEMAREG_HTTP_PORT:-8082}:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  cinemareg-message-handler:
+    image: distributed-programming-cinemareg:local
+    command: [message-handler]
+    environment:
+      CINEMAREG_MYSQL_ADDRESS: mysql:3306
+      CINEMAREG_AMQP_URL: amqp://local:local@rabbitmq:5672/
+    ports:
+      - "${CINEMAREG_MESSAGE_HANDLER_PORT:-8083}:8082"
+    depends_on:
+      cinemareg-service:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy

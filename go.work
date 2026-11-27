@@ -4,6 +4,7 @@ use (
 	./modules/access
 	./modules/account
 	./modules/audit
+	./modules/cinemareg
 	./modules/auth
 	./modules/group
 	./modules/notification

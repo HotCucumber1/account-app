@@ -1,0 +1,14 @@
+kind: gateway/service/v1
+name: cinemareg
+weight: 100
+routes:
+  - pattern: '^/cinemareg/api/.*$'
+    rewrite:
+      old: '^/cinemareg/(.*)$'
+      new: '/$1'
+    target: cinemareg-service:8082
+    interceptors:
+      - id: cinemareg-interceptor
+        processingMode:
+          requestHeaders: true
+          responseHeaders: true
