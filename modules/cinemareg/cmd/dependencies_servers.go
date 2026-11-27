@@ -3,7 +3,6 @@ package main
 import (
 	"log/slog"
 
-	gatewayapi "github.com/distributed-programming-2026/lib/gateway/interceptor"
 	grpcserver "google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 
@@ -13,7 +12,6 @@ import (
 	internalapi "cinemareg/api/server/internalapi"
 	"cinemareg/internal/cinemareg/app"
 	"cinemareg/internal/cinemareg/config"
-	gatewayhandler "cinemareg/internal/cinemareg/infra/handlers/gateway"
 	internalhandler "cinemareg/internal/cinemareg/infra/handlers/internalapi"
 	publichandler "cinemareg/internal/cinemareg/infra/handlers/public"
 )
@@ -36,7 +34,6 @@ func newGRPCServer(logger *slog.Logger, conf config.Env, svc *app.Service) (*grp
 		GraceTimeout: conf.App.GraceTimeout,
 	}, func(server *grpcserver.Server) error {
 		internalapi.RegisterCinemaregServiceServer(server, internalhandler.NewHandler(svc, logger))
-		gatewayapi.RegisterInterceptorServer(server, gatewayhandler.NewHandler())
 		reflection.Register(server)
 		return nil
 	})

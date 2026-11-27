@@ -2,13 +2,43 @@ kind: gateway/service/v1
 name: cinemareg
 weight: 100
 routes:
-  - pattern: '^/cinemareg/api/.*$'
+  - pattern: '^/cinemareg/api/public/v1/movies/suggest$'
     rewrite:
       old: '^/cinemareg/(.*)$'
       new: '/$1'
     target: cinemareg-service:8082
+    allowedMethods: [ GET ]
     interceptors:
-      - id: cinemareg-interceptor
-        processingMode:
-          requestHeaders: true
-          responseHeaders: true
+      - id: auth-interceptor
+  - pattern: '^/cinemareg/api/public/v1/movies$'
+    rewrite:
+      old: '^/cinemareg/(.*)$'
+      new: '/$1'
+    target: cinemareg-service:8082
+    allowedMethods: [ GET, POST ]
+    interceptors:
+      - id: auth-interceptor
+  - pattern: '^/cinemareg/api/public/v1/movies/[^/]+$'
+    rewrite:
+      old: '^/cinemareg/(.*)$'
+      new: '/$1'
+    target: cinemareg-service:8082
+    allowedMethods: [ GET, PATCH, DELETE ]
+    interceptors:
+      - id: auth-interceptor
+  - pattern: '^/cinemareg/api/public/v1/movies/[^/]+/(notes|links)(/[^/]+)?$'
+    rewrite:
+      old: '^/cinemareg/(.*)$'
+      new: '/$1'
+    target: cinemareg-service:8082
+    allowedMethods: [ POST, PATCH, DELETE ]
+    interceptors:
+      - id: auth-interceptor
+  - pattern: '^/cinemareg/api/public/v1/stats$'
+    rewrite:
+      old: '^/cinemareg/(.*)$'
+      new: '/$1'
+    target: cinemareg-service:8082
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
