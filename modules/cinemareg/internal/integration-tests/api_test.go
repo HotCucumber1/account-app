@@ -57,7 +57,6 @@ func TestAddAndListMovies(t *testing.T) {
 	require.Equal(t, "planned", created.Status)
 	require.Equal(t, "cinemareg", envelope.Producer())
 
-	// message-handler забирает событие из очереди в inbox (at-least-once).
 	testenv.Eventually(t, func() bool {
 		return strings.Contains(env.App("cinemareg").Logs.String(), "event received") &&
 			strings.Contains(env.App("cinemareg").Logs.String(), envelope.ID())
@@ -452,8 +451,6 @@ func TestSuggestFallback(t *testing.T) {
 	client := publicClient(t)
 	account := accountID()
 
-	// Провайдер метаданных в тестовой среде не настроен: подсказки пустые, а добавление
-	// фильма работает (FR-24).
 	suggestions, err := client.SuggestMoviesWithResponse(t.Context(), &publicapi.SuggestMoviesParams{
 		XAccountID: account,
 		Q:          "Матрица",
@@ -472,7 +469,6 @@ func TestSuggestFallback(t *testing.T) {
 	require.Equal(t, "Матрица", created.JSON201.Title)
 	require.Nil(t, created.JSON201.PosterUrl)
 
-	// Пустой запрос не даёт подсказок.
 	emptyQuery, err := client.SuggestMoviesWithResponse(t.Context(), &publicapi.SuggestMoviesParams{
 		XAccountID: account,
 	})
