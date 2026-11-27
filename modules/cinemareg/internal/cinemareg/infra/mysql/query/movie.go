@@ -70,9 +70,13 @@ func (s *movieQueryService) GetMovie(ctx context.Context, accountID, movieID uui
 		if err != nil {
 			return app.MovieDetails{}, err
 		}
+		notes, err := s.movieNotes(ctx, client, movieID)
+		if err != nil {
+			return app.MovieDetails{}, err
+		}
 		return app.MovieDetails{
 			MovieData: movie,
-			Notes:     []app.NoteData{},
+			Notes:     notes,
 			Links:     []app.WatchLinkData{},
 		}, nil
 	})
@@ -89,6 +93,19 @@ func (s *movieQueryService) ListMovies(ctx context.Context, filter app.MovieFilt
 		if filter.Genre != "" {
 			conditions = append(conditions, "JSON_CONTAINS(genres, JSON_QUOTE(?))")
 			args = append(args, filter.Genre)
+		}
+		if filter.MinRating > 0 {
+			conditions = append(conditions, "COALESCE(rating, 0) >= ?")
+			args = append(args, filter.MinRating)
+		}
+		if filter.Query != "" {
+			conditions = append(conditions, `(
+MATCH(title, description) AGAINST (? IN NATURAL LANGUAGE MODE)
+OR EXISTS (
+    SELECT 1 FROM note WHERE note.movie_id = movie.id
+      AND MATCH(note.body) AGAINST (? IN NATURAL LANGUAGE MODE)
+))`)
+			args = append(args, filter.Query, filter.Query)
 		}
 		where := "WHERE " + strings.Join(conditions, " AND ")
 
@@ -195,4 +212,84 @@ func unmarshalGenres(raw []byte) ([]string, error) {
 		return nil, errors.WithStack(err)
 	}
 	return genres, nil
+}
+
+func (s *movieQueryService) movieNotes(ctx context.Context, client mysql.ClientContext, movieID uuid.UUID) ([]app.NoteData, error) {
+	var rows []noteRow
+	err := client.SelectContext(ctx, "movie.notes", &rows, `
+SELECT id, movie_id, account_id, body, created_at, updated_at
+FROM note WHERE movie_id = ? ORDER BY created_at`, dbuuid.From(movieID))
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	notes := make([]app.NoteData, 0, len(rows))
+	for _, row := range rows {
+		notes = append(notes, app.NoteData{
+			ID:        row.ID.UUID(),
+			MovieID:   row.MovieID.UUID(),
+			Body:      row.Body,
+			CreatedAt: row.CreatedAt,
+			UpdatedAt: row.UpdatedAt,
+		})
+	}
+	return notes, nil
+}
+
+func (s *movieQueryService) GetStats(ctx context.Context, accountID uuid.UUID, since *time.Time) (app.CatalogStats, error) {
+	return uowx.Query(ctx, s.unitOfWork, func(client mysql.ClientContext) (app.CatalogStats, error) {
+		stats := app.CatalogStats{}
+		var rows []struct {
+			Status string `db:"status"`
+			Count  int    `db:"count"`
+		}
+		err := client.SelectContext(ctx, "movie.stats-by-status", &rows,
+			`SELECT status, COUNT(*) AS count FROM movie WHERE account_id = ? GROUP BY status`,
+			dbuuid.From(accountID))
+		if err != nil {
+			return app.CatalogStats{}, errors.WithStack(err)
+		}
+		for _, row := range rows {
+			switch row.Status {
+			case "planned":
+				stats.Planned = row.Count
+			case "watching":
+				stats.Watching = row.Count
+			case "watched":
+				stats.Watched = row.Count
+			case "dropped":
+				stats.Dropped = row.Count
+			}
+			stats.Total += row.Count
+		}
+
+		var average *float64
+		err = client.GetContext(ctx, "movie.stats-average", &average,
+			`SELECT AVG(rating) FROM movie WHERE account_id = ? AND rating IS NOT NULL`,
+			dbuuid.From(accountID))
+		if err != nil {
+			return app.CatalogStats{}, errors.WithStack(err)
+		}
+		stats.AverageRating = average
+
+		if since != nil {
+			var averageSince *float64
+			err = client.GetContext(ctx, "movie.stats-average-since", &averageSince,
+				`SELECT AVG(rating) FROM movie WHERE account_id = ? AND rating IS NOT NULL AND updated_at >= ?`,
+				dbuuid.From(accountID), *since)
+			if err != nil {
+				return app.CatalogStats{}, errors.WithStack(err)
+			}
+			stats.AverageRatingSince = averageSince
+		}
+		return stats, nil
+	})
+}
+
+type noteRow struct {
+	ID        dbuuid.UUID `db:"id"`
+	MovieID   dbuuid.UUID `db:"movie_id"`
+	AccountID dbuuid.UUID `db:"account_id"`
+	Body      string      `db:"body"`
+	CreatedAt time.Time   `db:"created_at"`
+	UpdatedAt time.Time   `db:"updated_at"`
 }

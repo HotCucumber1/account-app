@@ -37,6 +37,17 @@ paths:
           in: query
           schema:
             type: string
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 255
+        - name: min_rating
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
         - name: sort
           in: query
           schema:
@@ -104,6 +115,72 @@ paths:
           description: Movie removed
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/public/v1/movies/{movieId}/notes:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/MovieID"
+    post:
+      operationId: AddNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/Note"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/v1/movies/{movieId}/notes/{noteId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/MovieID"
+      - $ref: "#/components/parameters/NoteID"
+    patch:
+      operationId: UpdateNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteCreate"
+      responses:
+        "200":
+          $ref: "#/components/responses/Note"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: DeleteNote
+      responses:
+        "204":
+          description: Note removed
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/v1/stats:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: GetCatalogStats
+      parameters:
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Catalog statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogStats"
+        "400":
+          $ref: "#/components/responses/Error"
 
 components:
   parameters:
@@ -117,6 +194,13 @@ components:
         format: uuid
     MovieID:
       name: movieId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    NoteID:
+      name: noteId
       in: path
       required: true
       schema:
@@ -142,6 +226,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Movie"
+    Note:
+      description: Note
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Note"
 
   schemas:
     Error:
@@ -205,6 +295,11 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/WatchStatus"
+        rating:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: 1-10 sets the rating, 0 clears it
     Movie:
       type: object
       properties:
@@ -314,6 +409,49 @@ components:
         - kind
         - isPrimary
         - createdAt
+    NoteCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+      required:
+        - body
+    CatalogStats:
+      type: object
+      properties:
+        total:
+          type: integer
+        byStatus:
+          type: object
+          properties:
+            planned:
+              type: integer
+            watching:
+              type: integer
+            watched:
+              type: integer
+            dropped:
+              type: integer
+          required:
+            - planned
+            - watching
+            - watched
+            - dropped
+        averageRating:
+          type: number
+          format: double
+          nullable: true
+        averageRatingSince:
+          type: number
+          format: double
+          nullable: true
+      required:
+        - total
+        - byStatus
+        - averageRating
+        - averageRatingSince
     MovieList:
       type: object
       properties:

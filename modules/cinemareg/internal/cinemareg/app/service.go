@@ -85,6 +85,65 @@ func (s *Service) UpdateMovie(ctx context.Context, input UpdateMovieInput) (Movi
 	return toMovieData(movie), nil
 }
 
+func (s *Service) RateMovie(ctx context.Context, accountID, movieID uuid.UUID, rating int) (MovieData, error) {
+	var movie model.Movie
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		var err error
+		if rating == 0 {
+			movie, err = svc.Update(ctx, accountID, movieID, func(movie *model.Movie) bool {
+				if movie.Rating() == 0 {
+					return false
+				}
+				movie.SetRating(0)
+				return true
+			})
+			return err
+		}
+		movie, err = svc.Rate(ctx, accountID, movieID, rating)
+		return err
+	})
+	if err != nil {
+		return MovieData{}, err
+	}
+	return toMovieData(movie), nil
+}
+
+func (s *Service) AddNote(ctx context.Context, input AddNoteInput) (NoteData, error) {
+	var note model.Note
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewNoteService(provider.Note(ctx), provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		var err error
+		note, err = svc.Add(ctx, input.AccountID, input.MovieID, input.Body)
+		return err
+	})
+	if err != nil {
+		return NoteData{}, err
+	}
+	return toNoteData(note), nil
+}
+
+func (s *Service) UpdateNote(ctx context.Context, input UpdateNoteInput) (NoteData, error) {
+	var note model.Note
+	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewNoteService(provider.Note(ctx), provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		var err error
+		note, err = svc.Update(ctx, input.AccountID, input.MovieID, input.NoteID, input.Body)
+		return err
+	})
+	if err != nil {
+		return NoteData{}, err
+	}
+	return toNoteData(note), nil
+}
+
+func (s *Service) RemoveNote(ctx context.Context, accountID, movieID, noteID uuid.UUID) error {
+	return s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewNoteService(provider.Note(ctx), provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		return svc.Remove(ctx, accountID, movieID, noteID)
+	})
+}
+
 func (s *Service) RemoveMovie(ctx context.Context, accountID, movieID uuid.UUID) error {
 	return s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
 		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))

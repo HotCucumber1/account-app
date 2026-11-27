@@ -22,3 +22,7 @@ type RepositoryProvider struct {
 func (p *RepositoryProvider) Movie(ctx context.Context) repo.MovieRepository {
 	return repository.NewMovieRepository(ctx, p.client)
 }
+
+func (p *RepositoryProvider) Note(ctx context.Context) repo.NoteRepository {
+	return repository.NewNoteRepository(ctx, p.client)
+}

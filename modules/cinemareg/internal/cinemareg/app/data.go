@@ -76,10 +76,35 @@ type MovieFilter struct {
 	AccountID uuid.UUID
 	Status    string
 	Genre     string
+	Query     string
+	MinRating int
 	Sort      string
 	Order     string
 	Limit     int
 	Offset    int
+}
+
+type AddNoteInput struct {
+	AccountID uuid.UUID
+	MovieID   uuid.UUID
+	Body      string
+}
+
+type UpdateNoteInput struct {
+	AccountID uuid.UUID
+	MovieID   uuid.UUID
+	NoteID    uuid.UUID
+	Body      string
+}
+
+type CatalogStats struct {
+	Total              int
+	Planned            int
+	Watching           int
+	Watched            int
+	Dropped            int
+	AverageRating      *float64
+	AverageRatingSince *float64
 }
 
 type MovieList struct {

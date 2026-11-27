@@ -22,3 +22,13 @@ func toMovieData(movie model.Movie) MovieData {
 		UpdatedAt:     movie.UpdatedAt(),
 	}
 }
+
+func toNoteData(note model.Note) NoteData {
+	return NoteData{
+		ID:        note.ID(),
+		MovieID:   note.MovieID(),
+		Body:      note.Body(),
+		CreatedAt: note.CreatedAt(),
+		UpdatedAt: note.UpdatedAt(),
+	}
+}

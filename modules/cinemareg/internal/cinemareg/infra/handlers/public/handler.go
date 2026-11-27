@@ -57,6 +57,8 @@ func (h *handler) ListMovies(ctx context.Context, req publicapi.ListMoviesReques
 		AccountID: uuid.UUID(req.Params.XAccountID),
 		Status:    statusOrEmpty(req.Params.Status),
 		Genre:     valueOrEmpty(req.Params.Genre),
+		Query:     valueOrEmpty(req.Params.Q),
+		MinRating: valueOrZero(req.Params.MinRating),
 		Sort:      sortOrEmpty(req.Params.Sort),
 		Order:     orderOrEmpty(req.Params.Order),
 		Limit:     valueOrZero(req.Params.Limit),
@@ -106,7 +108,85 @@ func (h *handler) UpdateMovie(ctx context.Context, req publicapi.UpdateMovieRequ
 	case err != nil:
 		return nil, err
 	}
+	if req.Body.Rating != nil {
+		movie, err = h.service.RateMovie(ctx, uuid.UUID(req.Params.XAccountID), uuid.UUID(req.MovieId), *req.Body.Rating)
+		switch {
+		case errors.Is(err, domain.ErrMovieNotFound):
+			return publicapi.UpdateMovie404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+		case errors.Is(err, domain.ErrInvalidMovie):
+			return publicapi.UpdateMovie400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
+		case err != nil:
+			return nil, err
+		}
+	}
 	return publicapi.UpdateMovie200JSONResponse{MovieJSONResponse: toMovieResponse(movie)}, nil
+}
+
+func (h *handler) AddNote(ctx context.Context, req publicapi.AddNoteRequestObject) (publicapi.AddNoteResponseObject, error) {
+	note, err := h.service.AddNote(ctx, app.AddNoteInput{
+		AccountID: uuid.UUID(req.Params.XAccountID),
+		MovieID:   uuid.UUID(req.MovieId),
+		Body:      req.Body.Body,
+	})
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.AddNote404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrInvalidNote):
+		return publicapi.AddNote400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.AddNote201JSONResponse{NoteJSONResponse: toNoteResponse(note)}, nil
+}
+
+func (h *handler) UpdateNote(ctx context.Context, req publicapi.UpdateNoteRequestObject) (publicapi.UpdateNoteResponseObject, error) {
+	note, err := h.service.UpdateNote(ctx, app.UpdateNoteInput{
+		AccountID: uuid.UUID(req.Params.XAccountID),
+		MovieID:   uuid.UUID(req.MovieId),
+		NoteID:    uuid.UUID(req.NoteId),
+		Body:      req.Body.Body,
+	})
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.UpdateNote404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrNoteNotFound):
+		return publicapi.UpdateNote404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("note_not_found", err))}, nil
+	case errors.Is(err, domain.ErrInvalidNote):
+		return publicapi.UpdateNote400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.UpdateNote200JSONResponse{NoteJSONResponse: toNoteResponse(note)}, nil
+}
+
+func (h *handler) DeleteNote(ctx context.Context, req publicapi.DeleteNoteRequestObject) (publicapi.DeleteNoteResponseObject, error) {
+	err := h.service.RemoveNote(ctx, uuid.UUID(req.Params.XAccountID), uuid.UUID(req.MovieId), uuid.UUID(req.NoteId))
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.DeleteNote404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrNoteNotFound):
+		return publicapi.DeleteNote404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("note_not_found", err))}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.DeleteNote204Response{}, nil
+}
+
+func (h *handler) GetCatalogStats(ctx context.Context, req publicapi.GetCatalogStatsRequestObject) (publicapi.GetCatalogStatsResponseObject, error) {
+	stats, err := h.queryService.GetStats(ctx, uuid.UUID(req.Params.XAccountID), req.Params.Since)
+	if err != nil {
+		return nil, err
+	}
+	response := publicapi.GetCatalogStats200JSONResponse{
+		Total:              stats.Total,
+		AverageRating:      stats.AverageRating,
+		AverageRatingSince: stats.AverageRatingSince,
+	}
+	response.ByStatus.Planned = stats.Planned
+	response.ByStatus.Watching = stats.Watching
+	response.ByStatus.Watched = stats.Watched
+	response.ByStatus.Dropped = stats.Dropped
+	return response, nil
 }
 
 func (h *handler) DeleteMovie(ctx context.Context, req publicapi.DeleteMovieRequestObject) (publicapi.DeleteMovieResponseObject, error) {
@@ -217,6 +297,16 @@ func toMovieDetailsResponse(movie app.MovieDetails) publicapi.MovieJSONResponse 
 	response.Notes = notes
 	response.Links = links
 	return response
+}
+
+func toNoteResponse(note app.NoteData) publicapi.NoteJSONResponse {
+	return publicapi.NoteJSONResponse{
+		Id:        openapitypes.UUID(note.ID),
+		MovieId:   openapitypes.UUID(note.MovieID),
+		Body:      note.Body,
+		CreatedAt: note.CreatedAt,
+		UpdatedAt: note.UpdatedAt,
+	}
 }
 
 func toMovieResponses(movies []app.MovieData) []publicapi.Movie {
