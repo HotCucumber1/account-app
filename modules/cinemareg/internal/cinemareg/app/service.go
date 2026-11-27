@@ -21,16 +21,34 @@ type DispatcherFactory interface {
 type Service struct {
 	unit              uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider]
 	dispatcherFactory DispatcherFactory
+	metadata          domainservice.MetadataProvider
 }
 
 func NewService(
 	unit uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider],
 	dispatcherFactory DispatcherFactory,
+	metadata domainservice.MetadataProvider,
 ) *Service {
 	return &Service{
 		unit:              unit,
 		dispatcherFactory: dispatcherFactory,
+		metadata:          metadata,
 	}
+}
+
+func (s *Service) SuggestMovies(ctx context.Context, query string, limit int) ([]SuggestionData, error) {
+	if s.metadata == nil {
+		return []SuggestionData{}, nil
+	}
+	suggestions, err := s.metadata.Suggest(ctx, query, limit)
+	if err != nil {
+		return []SuggestionData{}, nil
+	}
+	result := make([]SuggestionData, 0, len(suggestions))
+	for _, suggestion := range suggestions {
+		result = append(result, toSuggestionData(suggestion))
+	}
+	return result, nil
 }
 
 func (s *Service) AddMovie(ctx context.Context, input AddMovieInput) (MovieData, error) {
@@ -42,6 +60,7 @@ func (s *Service) AddMovie(ctx context.Context, input AddMovieInput) (MovieData,
 		}
 		status = parsed
 	}
+	metadata := s.enrich(ctx, input)
 	var movie model.Movie
 	err := s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
 		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
@@ -49,8 +68,8 @@ func (s *Service) AddMovie(ctx context.Context, input AddMovieInput) (MovieData,
 		movie, err = svc.Add(
 			ctx,
 			input.AccountID,
-			input.Title, input.OriginalTitle, input.Year, input.Genres,
-			input.Director, input.Description, input.PosterURL, input.ExternalID,
+			metadata.Title, metadata.OriginalTitle, metadata.Year, metadata.Genres,
+			metadata.Director, metadata.Description, metadata.PosterURL, metadata.ExternalID,
 			status,
 		)
 		return err
@@ -258,4 +277,54 @@ func equalGenres(left, right []string) bool {
 		}
 	}
 	return true
+}
+
+// enrich fills missing movie attributes from the metadata provider (FR-20, FR-23, FR-24).
+// Failures are never propagated: the movie is added with manual data only.
+func (s *Service) enrich(ctx context.Context, input AddMovieInput) AddMovieInput {
+	if s.metadata == nil || input.PosterURL != "" && input.ExternalID == "" {
+		return input
+	}
+	if input.ExternalID != "" {
+		return s.enrichByExternalID(ctx, input)
+	}
+	return s.enrichByTitle(ctx, input)
+}
+
+func (s *Service) enrichByExternalID(ctx context.Context, input AddMovieInput) AddMovieInput {
+	suggestion, found, err := s.metadata.Find(ctx, input.ExternalID)
+	if err != nil || !found {
+		return input
+	}
+	if input.Title == "" {
+		input.Title = suggestion.Title
+	}
+	if input.OriginalTitle == "" {
+		input.OriginalTitle = suggestion.OriginalTitle
+	}
+	if input.Year == 0 {
+		input.Year = suggestion.Year
+	}
+	if len(input.Genres) == 0 {
+		input.Genres = suggestion.Genres
+	}
+	if input.Director == "" {
+		input.Director = suggestion.Director
+	}
+	if input.Description == "" {
+		input.Description = suggestion.Description
+	}
+	if input.PosterURL == "" {
+		input.PosterURL = suggestion.PosterURL
+	}
+	return input
+}
+
+func (s *Service) enrichByTitle(ctx context.Context, input AddMovieInput) AddMovieInput {
+	suggestions, err := s.metadata.Suggest(ctx, input.Title, 1)
+	if err != nil || len(suggestions) == 0 {
+		return input
+	}
+	input.PosterURL = suggestions[0].PosterURL
+	return input
 }

@@ -439,3 +439,36 @@ func TestWatchLinks(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, http.StatusBadRequest, invalid.StatusCode())
 }
+
+func TestSuggestFallback(t *testing.T) {
+	client := publicClient(t)
+	account := accountID()
+
+	// Провайдер метаданных в тестовой среде не настроен: подсказки пустые, а добавление
+	// фильма работает (FR-24).
+	suggestions, err := client.SuggestMoviesWithResponse(t.Context(), &publicapi.SuggestMoviesParams{
+		XAccountID: account,
+		Q:          "Матрица",
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, suggestions.StatusCode(), string(suggestions.Body))
+	require.Empty(t, suggestions.JSON200.Items)
+
+	created, err := client.AddMovieWithResponse(t.Context(), &publicapi.AddMovieParams{XAccountID: account},
+		publicapi.AddMovieJSONRequestBody{
+			Title:      "Матрица",
+			ExternalId: genrePointer("tmdb:603"),
+		})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, created.StatusCode(), string(created.Body))
+	require.Equal(t, "Матрица", created.JSON201.Title)
+	require.Nil(t, created.JSON201.PosterUrl)
+
+	// Пустой запрос не даёт подсказок.
+	emptyQuery, err := client.SuggestMoviesWithResponse(t.Context(), &publicapi.SuggestMoviesParams{
+		XAccountID: account,
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, emptyQuery.StatusCode())
+	require.Empty(t, emptyQuery.JSON200.Items)
+}

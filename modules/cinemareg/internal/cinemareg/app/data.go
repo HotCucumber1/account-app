@@ -116,6 +116,17 @@ type UpdateWatchLinkInput struct {
 	IsPrimary *bool
 }
 
+type SuggestionData struct {
+	ExternalID    string
+	Title         string
+	OriginalTitle string
+	Year          int
+	Genres        []string
+	Director      string
+	Description   string
+	PosterURL     string
+}
+
 type CatalogStats struct {
 	Total              int
 	Planned            int

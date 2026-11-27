@@ -7,6 +7,8 @@ services:
     environment:
       CINEMAREG_MYSQL_ADDRESS: mysql:3306
       CINEMAREG_AMQP_URL: amqp://local:local@rabbitmq:5672/
+      CINEMAREG_METADATA_PROVIDER: ${CINEMAREG_METADATA_PROVIDER:-}
+      CINEMAREG_METADATA_API_KEY: ${CINEMAREG_METADATA_API_KEY:-}
     ports:
       - "${CINEMAREG_GRPC_PORT:-8081}:8081"
       - "${CINEMAREG_HTTP_PORT:-8082}:8082"
@@ -22,6 +24,8 @@ services:
     environment:
       CINEMAREG_MYSQL_ADDRESS: mysql:3306
       CINEMAREG_AMQP_URL: amqp://local:local@rabbitmq:5672/
+      CINEMAREG_METADATA_PROVIDER: ${CINEMAREG_METADATA_PROVIDER:-}
+      CINEMAREG_METADATA_API_KEY: ${CINEMAREG_METADATA_API_KEY:-}
     ports:
       - "${CINEMAREG_MESSAGE_HANDLER_PORT:-8083}:8082"
     depends_on:

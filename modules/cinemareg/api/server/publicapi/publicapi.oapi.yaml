@@ -4,6 +4,34 @@ info:
   title: Cinemareg service public API
   x-api-identifier: cinemaregpublicapi
 paths:
+  /api/public/v1/movies/suggest:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: SuggestMovies
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 255
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 5
+      responses:
+        "200":
+          description: Suggestions from the metadata provider; empty when the provider is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuggestionList"
+        "400":
+          $ref: "#/components/responses/Error"
   /api/public/v1/movies:
     parameters:
       - $ref: "#/components/parameters/AccountID"
@@ -502,6 +530,40 @@ components:
           maxLength: 255
         isPrimary:
           type: boolean
+    SuggestionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Suggestion"
+      required:
+        - items
+    Suggestion:
+      type: object
+      properties:
+        externalId:
+          type: string
+        title:
+          type: string
+        originalTitle:
+          type: string
+        year:
+          type: integer
+          nullable: true
+        genres:
+          type: array
+          items:
+            type: string
+        director:
+          type: string
+        description:
+          type: string
+        posterUrl:
+          type: string
+      required:
+        - externalId
+        - title
     NoteCreate:
       type: object
       additionalProperties: false

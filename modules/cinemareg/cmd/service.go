@@ -46,7 +46,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 	}
 
 	dispatcherFactory := eventinfra.NewDispatcherFactory(appID, dispatcher)
-	svc := newServices(db, dispatcherFactory)
+	svc := newServices(db, conf, logger, dispatcherFactory)
 	httpServer, err := newHTTPServer(logger, conf, svc)
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package app
 
 import (
 	"cinemareg/internal/cinemareg/domain/model"
+	domainservice "cinemareg/internal/cinemareg/domain/service"
 )
 
 func toMovieData(movie model.Movie) MovieData {
@@ -42,5 +43,18 @@ func toWatchLinkData(link model.WatchLink) WatchLinkData {
 		Label:     link.Label(),
 		IsPrimary: link.IsPrimary(),
 		CreatedAt: link.CreatedAt(),
+	}
+}
+
+func toSuggestionData(suggestion domainservice.Suggestion) SuggestionData {
+	return SuggestionData{
+		ExternalID:    suggestion.ExternalID,
+		Title:         suggestion.Title,
+		OriginalTitle: suggestion.OriginalTitle,
+		Year:          suggestion.Year,
+		Genres:        suggestion.Genres,
+		Director:      suggestion.Director,
+		Description:   suggestion.Description,
+		PosterURL:     suggestion.PosterURL,
 	}
 }

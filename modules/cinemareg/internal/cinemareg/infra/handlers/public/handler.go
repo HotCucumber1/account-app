@@ -28,6 +28,31 @@ type handler struct {
 	queryService appquery.MovieQueryService
 }
 
+func (h *handler) SuggestMovies(ctx context.Context, req publicapi.SuggestMoviesRequestObject) (publicapi.SuggestMoviesResponseObject, error) {
+	limit := 5
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	suggestions, err := h.service.SuggestMovies(ctx, req.Params.Q, limit)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]publicapi.Suggestion, 0, len(suggestions))
+	for _, suggestion := range suggestions {
+		items = append(items, publicapi.Suggestion{
+			ExternalId:    suggestion.ExternalID,
+			Title:         suggestion.Title,
+			OriginalTitle: stringPointer(suggestion.OriginalTitle),
+			Year:          intPointer(suggestion.Year),
+			Genres:        genresPointer(suggestion.Genres),
+			Director:      stringPointer(suggestion.Director),
+			Description:   stringPointer(suggestion.Description),
+			PosterUrl:     stringPointer(suggestion.PosterURL),
+		})
+	}
+	return publicapi.SuggestMovies200JSONResponse{Items: items}, nil
+}
+
 func (h *handler) AddMovie(ctx context.Context, req publicapi.AddMovieRequestObject) (publicapi.AddMovieResponseObject, error) {
 	movie, err := h.service.AddMovie(ctx, app.AddMovieInput{
 		AccountID:     uuid.UUID(req.Params.XAccountID),

@@ -6,12 +6,13 @@ import (
 )
 
 type Env struct {
-	App   App   `envconfig:"app"`
-	GRPC  GRPC  `envconfig:"grpc"`
-	HTTP  HTTP  `envconfig:"http"`
-	MySQL MySQL `envconfig:"mysql"`
-	AMQP  AMQP  `envconfig:"amqp"`
-	Relay Relay `envconfig:"relay"`
+	App      App      `envconfig:"app"`
+	GRPC     GRPC     `envconfig:"grpc"`
+	HTTP     HTTP     `envconfig:"http"`
+	MySQL    MySQL    `envconfig:"mysql"`
+	AMQP     AMQP     `envconfig:"amqp"`
+	Relay    Relay    `envconfig:"relay"`
+	Metadata Metadata `envconfig:"metadata"`
 }
 
 type App struct {
@@ -52,6 +53,15 @@ type Relay struct {
 	BatchSize      int           `envconfig:"batch_size" default:"100"`
 	PublishTimeout time.Duration `envconfig:"publish_timeout" default:"10s"`
 	LockTimeout    time.Duration `envconfig:"lock_timeout" default:"1s"`
+}
+
+type Metadata struct {
+	Provider      string        `envconfig:"provider" default:""`
+	APIKey        string        `envconfig:"api_key"`
+	BaseURL       string        `envconfig:"base_url" default:"https://api.themoviedb.org/3"`
+	Timeout       time.Duration `envconfig:"timeout" default:"5s"`
+	CacheTTL      time.Duration `envconfig:"cache_ttl" default:"1h"`
+	RatePerSecond int           `envconfig:"rate_per_second" default:"5"`
 }
 
 func (c Env) Validate() error {
