@@ -42,22 +42,12 @@ func (s *GroupService) CreateWithID(ctx context.Context, id uuid.UUID, name stri
 	if name == "" || len(name) > maxNameLength {
 		return model.Group{}, errors.WithStack(domain.ErrInvalidGroup)
 	}
-	existing, err := s.groups.FindByID(ctx, id)
-	switch {
-	case err == nil && existing.Name() == name:
-		return existing, nil
-	case err == nil:
-		return model.Group{}, errors.WithStack(domain.ErrGroupAlreadyExists)
-	case !errors.Is(err, domain.ErrGroupNotFound):
-		return model.Group{}, err
+
+	existing, conflict, err := s.findConflict(ctx, id, name)
+	if err != nil || conflict {
+		return existing, err
 	}
-	exists, err := s.groups.ExistsByName(ctx, name)
-	if err != nil {
-		return model.Group{}, err
-	}
-	if exists {
-		return model.Group{}, errors.WithStack(domain.ErrGroupAlreadyExists)
-	}
+
 	group := model.NewGroup(id, name, time.Now().UTC())
 	err = s.groups.Store(ctx, group)
 	if err != nil {
@@ -71,6 +61,27 @@ func (s *GroupService) CreateWithID(ctx context.Context, id uuid.UUID, name stri
 		return model.Group{}, err
 	}
 	return group, nil
+}
+
+func (s *GroupService) findConflict(ctx context.Context, id uuid.UUID, name string) (model.Group, bool, error) {
+	existing, err := s.groups.FindByID(ctx, id)
+	switch {
+	case err == nil && existing.Name() == name:
+		return existing, true, nil
+	case err == nil:
+		return model.Group{}, true, errors.WithStack(domain.ErrGroupAlreadyExists)
+	case !errors.Is(err, domain.ErrGroupNotFound):
+		return model.Group{}, true, err
+	}
+
+	exists, err := s.groups.ExistsByName(ctx, name)
+	if err != nil {
+		return model.Group{}, true, err
+	}
+	if exists {
+		return model.Group{}, true, errors.WithStack(domain.ErrGroupAlreadyExists)
+	}
+	return model.Group{}, false, nil
 }
 
 func (s *GroupService) Delete(ctx context.Context, id uuid.UUID) error {

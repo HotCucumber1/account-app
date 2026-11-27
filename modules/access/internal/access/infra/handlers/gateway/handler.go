@@ -18,7 +18,15 @@ const (
 	headerAccountID = "X-Account-ID"
 	paramResource   = "resource"
 	paramAction     = "action"
+	paramResources  = "resources"
+	paramActions    = "actions"
+	separator       = ","
 )
+
+type accessCheck struct {
+	resource string
+	action   string
+}
 
 func NewHandler(checker *appservice.AccessChecker) api.InterceptorServer {
 	return &handler{
@@ -35,18 +43,24 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	if req.GetRequestHeaders() == nil {
 		return nil, status.Error(codes.InvalidArgument, "request headers phase required")
 	}
-	resource := req.GetContext().GetParameters()[paramResource]
-	action := req.GetContext().GetParameters()[paramAction]
-	if resource == "" || action == "" {
-		return nil, status.Error(codes.InvalidArgument, "resource and action parameters required")
+	checks, err := accessChecks(req.GetContext().GetParameters())
+	if err != nil {
+		return nil, err
 	}
 	accountID, ok := accountID(req.GetRequestHeaders().GetHeaders())
 	if !ok {
 		return immediate(http.StatusUnauthorized, `{"code":"unauthorized","message":"authenticated account required"}`), nil
 	}
-	allowed, err := h.checker.CheckAccess(ctx, accountID, resource, action)
-	if err != nil {
-		return nil, err
+	allowed := false
+	for _, check := range checks {
+		var err error
+		allowed, err = h.checker.CheckAccess(ctx, accountID, check.resource, check.action)
+		if err != nil {
+			return nil, err
+		}
+		if allowed {
+			break
+		}
 	}
 	if !allowed {
 		return immediate(http.StatusForbidden, `{"code":"forbidden","message":"access denied"}`), nil
@@ -54,6 +68,46 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	return &api.InterceptResponse{Result: &api.InterceptResponse_ContinueResponse{
 		ContinueResponse: &api.ContinueResponse{},
 	}}, nil
+}
+
+func accessChecks(parameters map[string]string) ([]accessCheck, error) {
+	resources, hasResources := parameters[paramResources]
+	actions, hasActions := parameters[paramActions]
+
+	if hasResources || hasActions {
+		resourceList := split(resources)
+		actionList := split(actions)
+		if len(resourceList) == 0 || len(resourceList) != len(actionList) {
+			return nil, status.Error(codes.InvalidArgument, "resources and actions must have equal non-empty lists")
+		}
+		checks := make([]accessCheck, 0, len(resourceList))
+		for i, resource := range resourceList {
+			checks = append(checks, accessCheck{resource: resource, action: actionList[i]})
+		}
+		return checks, nil
+	}
+	resource := parameters[paramResource]
+	action := parameters[paramAction]
+	if resource == "" || action == "" {
+		return nil, status.Error(codes.InvalidArgument, "resource and action parameters required")
+	}
+	return []accessCheck{{resource: resource, action: action}}, nil
+}
+
+func split(value string) []string {
+	if value == "" {
+		return nil
+	}
+	parts := strings.Split(value, separator)
+	result := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		result = append(result, part)
+	}
+	return result
 }
 
 func accountID(headers []*api.Header) (uuid.UUID, bool) {

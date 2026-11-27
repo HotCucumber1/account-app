@@ -23,10 +23,6 @@ func migrateDatabase(ctx context.Context, logger *slog.Logger, client mysql.Tran
 		migrations []migrator.Migration
 	}{
 		{
-			name:       appID,
-			migrations: migrations.Database(client),
-		},
-		{
 			name:       "event-outbox",
 			migrations: outbox.Migrations(client),
 		},
@@ -34,6 +30,16 @@ func migrateDatabase(ctx context.Context, logger *slog.Logger, client mysql.Tran
 			name:       "event-inbox",
 			migrations: inbox.Migrations(client),
 		},
+	}
+
+	if moduleMigrations := migrations.Database(client); len(moduleMigrations) > 0 {
+		targets = append([]struct {
+			name       string
+			migrations []migrator.Migration
+		}{{
+			name:       appID,
+			migrations: moduleMigrations,
+		}}, targets...)
 	}
 
 	for _, target := range targets {

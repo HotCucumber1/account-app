@@ -37,7 +37,6 @@ func messageHandler(ctx context.Context, logger *slog.Logger, conf config.Env) (
 		err = errors.Join(err, connection.Stop())
 	}()
 
-	// События реакции пишутся в outbox; публикует их relay процесса service.
 	dispatcher, _, err := newDispatcher(logger, conf, db, connection)
 	if err != nil {
 		return err

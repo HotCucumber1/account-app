@@ -58,7 +58,6 @@ func publicClient(t *testing.T) *publicapi.ClientWithResponses {
 	return client
 }
 
-// admin - X-Account-ID; gateway пропускает его к access только при праве access.admin.
 func admin() publicapi.AccountID {
 	return publicapi.AccountID(uuid.MustParse(seededAdmin))
 }
@@ -107,7 +106,6 @@ func startModuleShare(t *testing.T, roleID openapitypes.UUID, accountIDs ...stri
 	return response.JSON202.GroupId.String()
 }
 
-// publishGroupEvent публикует событие от имени модуля group.
 func publishGroupEvent(t *testing.T, message proto.Message) {
 	t.Helper()
 	connection := amqp.NewConnection("group", amqp.ConnectionConfig{

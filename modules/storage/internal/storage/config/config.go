@@ -12,6 +12,7 @@ type Env struct {
 	MySQL MySQL `envconfig:"mysql"`
 	AMQP  AMQP  `envconfig:"amqp"`
 	Relay Relay `envconfig:"relay"`
+	S3    S3    `envconfig:"s3"`
 }
 
 type App struct {
@@ -42,7 +43,7 @@ type MySQL struct {
 
 type AMQP struct {
 	URL            string        `envconfig:"url" default:"amqp://local:local@localhost:5672/"`
-	Queue          string        `envconfig:"queue" default:"storage.echo"`
+	Queue          string        `envconfig:"queue" default:"storage.events"`
 	ConnectTimeout time.Duration `envconfig:"connect_timeout" default:"5s"`
 	PrefetchCount  int           `envconfig:"prefetch_count" default:"10"`
 }
@@ -54,6 +55,16 @@ type Relay struct {
 	LockTimeout    time.Duration `envconfig:"lock_timeout" default:"1s"`
 }
 
+type S3 struct {
+	Endpoint       string        `envconfig:"endpoint" default:"localhost:9000"`
+	Secure         bool          `envconfig:"secure" default:"false"`
+	AccessKey      string        `envconfig:"access_key" default:"local"`
+	SecretKey      string        `envconfig:"secret_key" default:"local"`
+	Bucket         string        `envconfig:"bucket" default:"storage"`
+	Region         string        `envconfig:"region" default:"us-east-1"`
+	ConnectTimeout time.Duration `envconfig:"connect_timeout" default:"5s"`
+}
+
 func (c Env) Validate() error {
 	if c.App.GraceTimeout <= 0 || c.AMQP.ConnectTimeout <= 0 || c.Relay.Interval <= 0 || c.Relay.PublishTimeout <= 0 || c.Relay.LockTimeout < 0 {
 		return errors.New("timeouts and relay interval must be positive; lock timeout must not be negative")
@@ -63,6 +74,12 @@ func (c Env) Validate() error {
 	}
 	if c.MySQL.MaxConnections <= 0 || c.AMQP.PrefetchCount <= 0 || c.Relay.BatchSize <= 0 {
 		return errors.New("connection, prefetch and batch counts must be positive")
+	}
+	if c.S3.ConnectTimeout <= 0 {
+		return errors.New("S3 connect timeout must be positive")
+	}
+	if c.S3.Endpoint == "" || c.S3.Bucket == "" {
+		return errors.New("S3 endpoint and bucket must not be empty")
 	}
 	if c.MySQL.Address == "" || c.MySQL.Database == "" || c.MySQL.User == "" || c.AMQP.URL == "" || c.AMQP.Queue == "" || c.HTTP.Address == "" || c.GRPC.Address == "" {
 		return errors.New("database, broker and server configuration must not be empty")

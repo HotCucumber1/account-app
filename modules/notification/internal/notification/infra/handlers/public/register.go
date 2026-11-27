@@ -45,7 +45,7 @@ func Register(svc *app.Service, logger *slog.Logger) (runtimehttp.RegisterFunc, 
 			})
 			strict := publicapi.NewStrictHandlerWithOptions(NewHandler(svc), nil, publicapi.StrictHTTPServerOptions{
 				ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-					logger.ErrorContext(r.Context(), "echo failed", logging.Error(err))
+					logger.ErrorContext(r.Context(), "notification request failed", logging.Error(err))
 					http.Error(w, "internal server error", http.StatusInternalServerError)
 				},
 			})

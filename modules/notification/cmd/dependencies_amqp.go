@@ -8,6 +8,7 @@ import (
 	"github.com/distributed-programming-2026/lib/event"
 
 	"notification/internal/notification/config"
+	eventhandler "notification/internal/notification/infra/handlers/events"
 )
 
 func newConnection(logger *slog.Logger, conf config.Env) amqp.Connection {
@@ -31,11 +32,14 @@ func eventQueue(conf config.Env) *amqp.QueueConfig {
 }
 
 func eventBinding(conf config.Env) *amqp.BindConfig {
+	subscriptions := eventhandler.Subscriptions()
+	routingKeys := make([]string, 0, len(subscriptions))
+	for eventType, producer := range subscriptions {
+		routingKeys = append(routingKeys, producer+"."+eventType)
+	}
 	return &amqp.BindConfig{
 		QueueName:    conf.AMQP.Queue,
 		ExchangeName: event.DomainExchange().Name,
-		RoutingKeys: []string{
-			appID + ".Echo",
-		},
+		RoutingKeys:  routingKeys,
 	}
 }

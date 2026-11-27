@@ -147,7 +147,7 @@ func (h *handler) StartModuleShare(ctx context.Context, req publicapi.StartModul
 	for _, id := range req.Body.AccountIds {
 		accountIDs = append(accountIDs, uuid.UUID(id))
 	}
-	groupID, err := h.moduleShare.Request(ctx, app.StartModuleShareInput{
+	groupID, err := h.moduleShare.GrantModuleAccess(ctx, app.StartModuleShareInput{
 		GroupName:  req.Body.GroupName,
 		AccountIDs: accountIDs,
 		RoleID:     uuid.UUID(req.Body.RoleId),

@@ -4,35 +4,68 @@ info:
   title: Notification service public API
   x-api-identifier: notificationpublicapi
 paths:
-  /api/public/v1/echo:
+  /api/public/v1/notifications:
     post:
-      operationId: echo
+      operationId: sendNotification
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/echoRequest"
+              $ref: "#/components/schemas/sendRequest"
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/echoResponseData"
+                $ref: "#/components/schemas/notificationStatus"
+  /api/public/v1/notifications/{notificationId}:
+    get:
+      operationId: getNotificationStatus
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/notificationStatus"
+        "404":
+          description: Notification not found
 components:
   schemas:
-    echoRequest:
+    sendRequest:
       type: object
       properties:
+        recipient:
+          type: string
+        subject:
+          type: string
         body:
           type: string
       required:
+        - recipient
+        - subject
         - body
-    echoResponseData:
+    notificationStatus:
       type: object
       properties:
-        operationID:
+        notificationID:
+          type: string
+        status:
+          type: string
+        recipient:
+          type: string
+        subject:
           type: string
       required:
-        - operationID
+        - notificationID
+        - status
+        - recipient
+        - subject

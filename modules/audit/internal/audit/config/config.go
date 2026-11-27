@@ -18,7 +18,6 @@ type App struct {
 }
 
 type HTTP struct {
-	// Адрес health-эндпоинта: других HTTP-маршрутов у audit нет.
 	Address string `envconfig:"address" default:":8082"`
 }
 

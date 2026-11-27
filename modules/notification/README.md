@@ -1,135 +1,57 @@
 # Notification service
 
-Рабочий пример использования go-sdk и исходник для генератора новых модулей.
+Сервис уведомлений: принимает события других модулей, рендерит шаблон и отправляет
+email по SMTP, фиксируя статус отправки (queued / sent / failed).
 
 ## Сценарий
 
 ```text
-HTTP / gRPC → app → unit of work → echo + outbox (одна MySQL-транзакция)
-                                             ↓
-                                      relay → RabbitMQ
-                                             ↓
-                              message-handler → inbox → лог
+RabbitMQ (domain-event) → message-handler → inbox → infra: шаблон → app.Send → SMTP
+                                                                      ↓
+                                                        MySQL: статус отправки
+HTTP / gRPC → app.Send (синхронная отправка + статус)
 ```
 
-HTTP: `POST /api/public/v1/echo` с JSON `{"body":"hello"}`. Ответ:
-`{"operationID":"<uuid>"}`. Пустая строка допустима; поле `body` обязательно.
+App знает только универсальную отправку: `Send(recipient, subject, body)` не знает,
+какое письмо отправляется. Инфраструктура (хендлеры событий) решает, какой
+HTML-шаблон загрузить и какие данные подставить: новый тип письма — это новый
+файл в `internal/notification/infra/templates/html/` и новый case в хендлере,
+app при этом не меняется.
 
-gRPC: `notificationInternalAPI.NotificationService/Echo`, запрос `{"Body":"hello"}`,
-ответ с `OperationID`. Сервер поддерживает reflection:
+События-триггеры (routing keys в exchange `domain-event`):
 
-```sh
-grpcurl -plaintext -d '{"Body":"hello"}' localhost:8081 \
-  notificationInternalAPI.NotificationService/Echo
-```
+| Событие                | Producer | Реакция                                   |
+|------------------------|----------|-------------------------------------------|
+| `account.AccountCreated` | account  | приветственное письмо на email из события |
+| `access.RoleGranted`     | access   | письмо о выданной роли (только для `user`) |
+| `group.MemberAdded`      | group    | письмо о добавлении в группу              |
 
-Событие `notificationEvents.Echo` содержит ID echo и исходную строку. SDK добавляет
-envelope с event ID, producer, type, временем и correlation ID. Общий exchange
-`domain-event` находится в `lib/event`; routing key модуля — `notification.Echo`.
+Email получателя для событий с одним `AccountID` берётся из Account
+(`GetAccountInfo` по gRPC).
 
-## Структура
+HTTP: `POST /api/public/v1/notifications` с JSON `{"recipient","subject","body"}`,
+ответ `{"notificationID","status","recipient","subject"}`. Статус отправки:
+`GET /api/public/v1/notifications/{id}`.
 
-- `cmd`: конфигурация, команды запуска и файлы сборки зависимостей по подсистемам: MySQL, миграции, AMQP, события и серверы.
-- `internal/notification/app`: транзакционная граница через SDK `UnitOfWorkWithRepositoryProvider`.
-- `internal/notification/domain`: echo-модель, бизнес-операция, интерфейс репозитория и payload события; используется нативный пакет `uuid` Go 1.27.
-- `internal/notification/infra/mysql`: repository provider; `repository` содержит реализацию echo-репозитория, `migrations` — миграции модуля.
-- `internal/notification/infra/handlers`: HTTP, gRPC и события.
-- `internal/integration-tests`: инфраструктура, контейнеры и интеграционные проверки.
-- `api`: protobuf/OpenAPI-контракты; generated Go-код исключён из Git.
-
-Repository provider хранит транзакционный клиент и выдаёт репозиторий с контекстом
-операции. `app` использует `ExecuteWithRepositoryProvider`; SQL-клиент в него не
-передаётся. Outbox и репозиторий используют один context и один экземпляр UOW.
-
-## Запуск
-
-Из корня репозитория:
-
-```sh
-mise run local-up
-```
-
-Корневой mise автоматически подключает модульный `compose.yaml`, собирает бинарник
-и поднимает сервис и consumer в контейнерах.
-
-Бинарник поддерживает `service` (по умолчанию) и `message-handler`.
-`service` запускает HTTP, gRPC и relay. `message-handler` запускает consumer
-и HTTP `/healthz`. Health endpoint отвечает 204 и проверяет liveness.
+gRPC: `notificationInternalAPI.NotificationService/Send` и `/GetStatus`.
 
 ## Конфигурация
 
-| Переменная | Значение по умолчанию |
-| --- | --- |
-| `NOTIFICATION_APP_DEBUG` | `false` |
-| `NOTIFICATION_APP_GRACE_TIMEOUT` | `30s` |
-| `NOTIFICATION_HTTP_ADDRESS` | `:8082` |
-| `NOTIFICATION_GRPC_ADDRESS` | `:8081` |
-| `NOTIFICATION_MYSQL_ADDRESS` | `localhost:3306` |
-| `NOTIFICATION_MYSQL_DATABASE` | `notification` |
-| `NOTIFICATION_MYSQL_USER` | `notification` |
-| `NOTIFICATION_MYSQL_PASSWORD` | `notification` |
-| `NOTIFICATION_MYSQL_MAX_CONNECTIONS` | `10` |
-| `NOTIFICATION_MYSQL_CONNECTION_MAX_LIFETIME` | `30m` |
-| `NOTIFICATION_MYSQL_CONNECTION_MAX_IDLE_TIME` | `5m` |
-| `NOTIFICATION_MYSQL_CONNECT_TIMEOUT` | `5s` |
-| `NOTIFICATION_MYSQL_READ_TIMEOUT` | `10s` |
-| `NOTIFICATION_MYSQL_WRITE_TIMEOUT` | `10s` |
-| `NOTIFICATION_AMQP_URL` | `amqp://local:local@localhost:5672/` |
-| `NOTIFICATION_AMQP_QUEUE` | `notification.echo` |
-| `NOTIFICATION_AMQP_CONNECT_TIMEOUT` | `5s` |
-| `NOTIFICATION_AMQP_PREFETCH_COUNT` | `10` |
-| `NOTIFICATION_RELAY_INTERVAL` | `1s` |
-| `NOTIFICATION_RELAY_BATCH_SIZE` | `100` |
-| `NOTIFICATION_RELAY_PUBLISH_TIMEOUT` | `10s` |
-| `NOTIFICATION_RELAY_LOCK_TIMEOUT` | `1s` |
+Основные переменные окружения (префикс `NOTIFICATION_`): `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `ACCOUNT_GRPC_ADDRESS`, `AMQP_QUEUE`.
+В локальном окружении письма ловит Mailpit: http://localhost:8025.
 
-DSN формируется рядом с connector через `mysqldriver.Config.FormatDSN()`;
-`parseTime` и `utf8mb4` включаются там же. `--debug` также включает подробные логи.
-Новые модули используют свой env-префикс.
+## Структура
 
-## Миграции и сборка
-
-```sh
-mise run //modules/notification:generate-migration "Create a new table"
-mise run //modules/notification:build
+```text
+api/server/internalapi  gRPC-контракт (Send, GetStatus)
+api/server/publicapi    HTTP-контракт (OpenAPI)
+internal/notification/
+  app/                  универсальная отправка: хранение, mailer, статус
+  domain/               модель уведомления и интерфейсы репозитория и mailer
+  infra/account/        gRPC-клиент Account (получение email)
+  infra/mailer/         SMTP-отправитель
+  infra/mysql/          репозиторий уведомлений и миграции
+  infra/templates/      HTML-шаблоны писем (html/*.html) и рендер
+  infra/handlers/       хендлеры событий (выбор шаблона), gRPC и HTTP
 ```
-
-Генератор создаёт и регистрирует новую миграцию. Реализуйте `Up`: начальная
-заглушка возвращает ошибку. Обе команды сервиса применяют все таргеты миграций:
-модуль, outbox и inbox.
-
-`build` генерирует контракты и локально собирает Linux-бинарник `dist/notification`.
-Dockerfile только копирует его в образ. Для нативного запуска используйте задачу
-`run`, для выбора архитектуры Linux-сборки — `GOARCH`.
-
-## Гарантии
-
-Успех API означает commit echo и outbox. Ошибка внутри транзакции откатывает обе
-записи. Повторный API-запрос создаёт новый echo.
-
-Оба процесса объявляют durable-очередь. Relay использует publisher confirms и
-повторяет неудавшиеся публикации. API сохраняет операции при потере RabbitMQ
-после запуска; backlog отправляется после восстановления соединения. Ошибка
-подключения при первоначальном запуске останавливает процесс.
-
-Доставка at-least-once. Inbox подавляет повторную обработку зафиксированных
-`(consumer, event_id)`. Логирование не атомарно с commit inbox: при сбое возможен
-повторный лог. Ошибки consumer и невалидные события попадают в `<queue>.dead`
-через общий exchange `domain-event.dead`. Автоматический retry consumer не включён.
-
-HTTP и gRPC принудительно закрываются после grace timeout и возвращают ошибку,
-для которой `errors.Is(err, context.DeadlineExceeded)` истинно.
-Очистка outbox/inbox через SDK `Cleanup` в пример не входит.
-
-## Проверки
-
-```sh
-mise run //modules/notification:all
-mise run //modules/notification:integration-tests
-```
-
-Интеграционные тесты проверяют HTTP и gRPC API, запись события в outbox,
-обработку через inbox, повторную доставку и некорректные HTTP-запросы.
-Задача mise собирает Linux-бинарник и Docker-образ. Testcontainers запускает
-сервис и consumer из этого образа вместе с MySQL и RabbitMQ в отдельной сети.
-Тестовый MySQL-пароль содержит специальные символы для проверки DSN.

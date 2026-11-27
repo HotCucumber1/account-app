@@ -24,10 +24,6 @@ func (a *application) serviceCmd() *cli.Command {
 	}
 }
 
-// service - единственный режим работы audit: модуль автономно потребляет
-// события других сервисов из RabbitMQ и записывает их в свою БД. Прямых
-// вызовов в audit нет: публичного и внутреннего API у модуля нет, наружу
-// торчит только health-эндпоинт.
 func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err error) {
 	db, err := openDatabase(ctx, logger, conf)
 	if err != nil {

@@ -111,7 +111,7 @@ func TestModuleShareRequest(t *testing.T) {
 	account := uuid.NewV7()
 
 	// Act
-	groupID, err := f.service.Request(t.Context(), app.StartModuleShareInput{
+	groupID, err := f.service.GrantModuleAccess(t.Context(), app.StartModuleShareInput{
 		GroupName:  " " + groupName + " ",
 		AccountIDs: []uuid.UUID{account, account},
 		RoleID:     f.roleID,
@@ -126,12 +126,12 @@ func TestModuleShareRequest(t *testing.T) {
 	}, f.dispatcher.last())
 
 	// Act
-	_, err = f.service.Request(t.Context(), app.StartModuleShareInput{GroupName: groupName, RoleID: f.roleID})
+	_, err = f.service.GrantModuleAccess(t.Context(), app.StartModuleShareInput{GroupName: groupName, RoleID: f.roleID})
 	// Assert
 	require.ErrorIs(t, err, domain.ErrInvalidModuleShare)
 
 	// Act
-	_, err = f.service.Request(t.Context(), app.StartModuleShareInput{GroupName: groupName, AccountIDs: []uuid.UUID{account}, RoleID: uuid.NewV7()})
+	_, err = f.service.GrantModuleAccess(t.Context(), app.StartModuleShareInput{GroupName: groupName, AccountIDs: []uuid.UUID{account}, RoleID: uuid.NewV7()})
 	// Assert
 	require.ErrorIs(t, err, domain.ErrRoleNotFound)
 	require.Len(t, f.dispatcher.events, 1)

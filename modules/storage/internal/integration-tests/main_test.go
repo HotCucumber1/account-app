@@ -25,6 +25,11 @@ import (
 
 const moduleID = "storage"
 
+const (
+	integrationUser     = "integration"
+	integrationPassword = "integration-password"
+)
+
 var testEnv *environment
 
 type environment struct {
@@ -151,8 +156,8 @@ func (e *environment) startBroker(ctx context.Context) error {
 			e.network.Name: {"rabbitmq"},
 		},
 		Env: map[string]string{
-			"RABBITMQ_DEFAULT_USER": "integration",
-			"RABBITMQ_DEFAULT_PASS": "integration-password",
+			"RABBITMQ_DEFAULT_USER": integrationUser,
+			"RABBITMQ_DEFAULT_PASS": integrationPassword,
 		},
 		WaitingFor: wait.ForLog("Server startup complete").WithStartupTimeout(time.Minute),
 	})
@@ -185,7 +190,7 @@ func (e *environment) startApplication(ctx context.Context, command string) (tes
 			prefix + "MYSQL_DATABASE":        e.conf.MySQL.Database,
 			prefix + "MYSQL_USER":            e.conf.MySQL.User,
 			prefix + "MYSQL_PASSWORD":        e.conf.MySQL.Password,
-			prefix + "AMQP_URL":              "amqp://integration:integration-password@rabbitmq:5672/",
+			prefix + "AMQP_URL":              "amqp://" + integrationUser + ":" + integrationPassword + "@rabbitmq:5672/",
 			prefix + "AMQP_QUEUE":            e.conf.AMQP.Queue,
 			prefix + "HTTP_ADDRESS":          ":8082",
 			prefix + "GRPC_ADDRESS":          ":8081",

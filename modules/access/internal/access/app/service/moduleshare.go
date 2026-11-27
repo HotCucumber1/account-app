@@ -37,7 +37,9 @@ func NewModuleShareService(
 	}
 }
 
-func (s *ModuleShareService) Request(ctx context.Context, input app.StartModuleShareInput) (uuid.UUID, error) {
+// TODO сильно зависим от групп, т.к. каждый раз чекаем группы в каждом запросе
+
+func (s *ModuleShareService) GrantModuleAccess(ctx context.Context, input app.StartModuleShareInput) (uuid.UUID, error) {
 	groupName := strings.TrimSpace(input.GroupName)
 	accountIDs := unique(input.AccountIDs)
 	if groupName == "" || len(groupName) > maxGroupNameLength || len(accountIDs) == 0 {

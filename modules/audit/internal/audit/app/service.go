@@ -23,6 +23,8 @@ func NewService(unit uow.UnitOfWork, repo EventRepository) *Service {
 	}
 }
 
+// TODO а че с актором
+
 func (s *Service) Append(ctx context.Context, event Event) error {
 	if event.ID == uuid.Nil() ||
 		event.Type == "" ||

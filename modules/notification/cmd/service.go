@@ -8,9 +8,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 
-	"notification/internal/notification/app"
 	"notification/internal/notification/config"
-	eventinfra "notification/internal/notification/infra/event"
 )
 
 func (a *application) serviceCmd() *cli.Command {
@@ -31,29 +29,20 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		err = errors.Join(err, db.connector.Close())
 	}()
 
-	connection := newConnection(logger, conf)
+	s, conns, err := newServices(conf, db)
+	if err != nil {
+		return err
+	}
 	defer func() {
-		err = errors.Join(err, connection.Stop())
+		err = errors.Join(err, conns.Close())
 	}()
 
-	dispatcher, relay, err := newDispatcher(logger, conf, db, connection)
+	httpServer, err := newHTTPServer(logger, conf, s.service)
 	if err != nil {
 		return err
 	}
 
-	err = connection.Start()
-	if err != nil {
-		return err
-	}
-
-	dispatcherFactory := eventinfra.NewDispatcherFactory(appID, dispatcher)
-	svc := app.NewService(db.unit, dispatcherFactory)
-	httpServer, err := newHTTPServer(logger, conf, svc)
-	if err != nil {
-		return err
-	}
-
-	grpcServer, err := newGRPCServer(logger, conf, svc)
+	grpcServer, err := newGRPCServer(logger, conf, s.service)
 	if err != nil {
 		return err
 	}
@@ -64,9 +53,6 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 	})
 	errGroup.Go(func() error {
 		return grpcServer.Serve(egCtx)
-	})
-	errGroup.Go(func() error {
-		return runRelay(egCtx, logger, relay, conf.Relay)
 	})
 	return errGroup.Wait()
 }

@@ -4,13 +4,27 @@ package notificationInternalAPI;
 option go_package = "/.;notificationinternalapi";
 
 service NotificationService {
-  rpc Echo(EchoRequest) returns (EchoResponse);
+  rpc Send(SendRequest) returns (SendResponse);
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
 }
 
-message EchoRequest {
-  string Body = 1;
+message SendRequest {
+  string Recipient = 1;
+  string Subject = 2;
+  string Body = 3;
 }
 
-message EchoResponse {
-  string OperationID = 1;
+message SendResponse {
+  string NotificationID = 1;
+  string Status = 2;
+}
+
+message GetStatusRequest {
+  string NotificationID = 1;
+}
+
+message GetStatusResponse {
+  string Status = 1;
+  string Recipient = 2;
+  string Subject = 3;
 }

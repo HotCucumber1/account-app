@@ -76,7 +76,7 @@ func (s *accessQueryService) HasPermission(ctx context.Context, subjects []model
 	if len(subjects) == 0 {
 		return false, nil
 	}
-	args := make([]any, 0, 3+2*len(subjects)) // TODO это че?
+	args := make([]any, 0, 3+2*len(subjects))
 	args = append(args, resource, action, model.WildcardAction)
 	for _, subject := range subjects {
 		args = append(args, string(subject.Type), dbuuid.From(subject.ID))

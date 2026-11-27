@@ -8,9 +8,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 
-	"storage/internal/storage/app"
 	"storage/internal/storage/config"
-	eventinfra "storage/internal/storage/infra/event"
 )
 
 func (a *application) serviceCmd() *cli.Command {
@@ -36,7 +34,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		err = errors.Join(err, connection.Stop())
 	}()
 
-	dispatcher, relay, err := newDispatcher(logger, conf, db, connection)
+	_, relay, err := newDispatcher(logger, conf, db, connection)
 	if err != nil {
 		return err
 	}
@@ -46,14 +44,12 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return err
 	}
 
-	dispatcherFactory := eventinfra.NewDispatcherFactory(appID, dispatcher)
-	svc := app.NewService(db.unit, dispatcherFactory)
-	httpServer, err := newHTTPServer(logger, conf, svc)
+	httpServer, err := newHTTPServer(conf)
 	if err != nil {
 		return err
 	}
 
-	grpcServer, err := newGRPCServer(logger, conf, svc)
+	grpcServer, err := newGRPCServer(logger, conf)
 	if err != nil {
 		return err
 	}

@@ -3,9 +3,6 @@ package accessEvents;
 
 option go_package = "/.;accessevents";
 
-// ActorID во всех событиях: аккаунт, выполнивший действие (X-Account-ID из gateway);
-// пустая строка - системное действие (например, реакция на событие другого модуля).
-
 message RoleGranted {
   string SubjectType = 1;
   string SubjectID = 2;
@@ -45,7 +42,6 @@ message PermissionDetached {
   string ActorID = 3;
 }
 
-// Хореография шаринга модуля группе: group реагирует созданием группы с участниками.
 message ModuleShareRequested {
   string GroupID = 1;
   string GroupName = 2;
@@ -54,7 +50,6 @@ message ModuleShareRequested {
   string ActorID = 5;
 }
 
-// Роль выдать не удалось: group компенсирует, удаляя созданную группу.
 message ModuleShareFailed {
   string GroupID = 1;
   string RoleID = 2;

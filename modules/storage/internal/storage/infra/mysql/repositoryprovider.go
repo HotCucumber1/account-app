@@ -1,13 +1,6 @@
 package mysql
 
-import (
-	"context"
-
-	"github.com/distributed-programming-2026/go-sdk/pkg/mysql"
-
-	"storage/internal/storage/domain"
-	"storage/internal/storage/infra/mysql/repository"
-)
+import "github.com/distributed-programming-2026/go-sdk/pkg/mysql"
 
 func NewRepositoryProvider(client mysql.ClientContext) *RepositoryProvider {
 	return &RepositoryProvider{
@@ -17,8 +10,4 @@ func NewRepositoryProvider(client mysql.ClientContext) *RepositoryProvider {
 
 type RepositoryProvider struct {
 	client mysql.ClientContext
-}
-
-func (p *RepositoryProvider) Echo(ctx context.Context) domain.EchoRepository {
-	return repository.NewEchoRepository(ctx, p.client)
 }

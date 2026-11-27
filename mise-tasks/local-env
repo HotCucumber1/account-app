@@ -44,6 +44,15 @@ def collect_gateway_config(root, modules):
     return digest.hexdigest()
 
 
+def build_frontend(root, env):
+    frontend = root / "frontend"
+    if not (frontend / "package.json").exists():
+        return
+    if not (frontend / "node_modules").exists():
+        subprocess.run(["npm", "ci"], cwd=frontend, env=env, check=True)
+    subprocess.run(["npm", "run", "build"], cwd=frontend, env=env, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["up", "down", "ps", "config", "logs"])
@@ -88,6 +97,7 @@ def main():
             env["GOARCH"] = {"aarch64": "arm64", "x86_64": "amd64"}.get(architecture, architecture)
             for path in modules:
                 subprocess.run(["mise", "run", f"//modules/{path.parent.name}:build"], cwd=root, env=env, check=True)
+            build_frontend(root, env)
         compose("up", "-d", "--wait", "mysql", "rabbitmq")
         # Provision every module on each up, including modules added after
         # the infrastructure volumes were created.

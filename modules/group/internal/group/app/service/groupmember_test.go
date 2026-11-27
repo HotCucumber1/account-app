@@ -106,7 +106,7 @@ func (d *memoryDispatcher) last() model.Event {
 }
 
 type moduleShareFixture struct {
-	service     *ModuleShareService
+	service     *GroupMemberService
 	groups      memoryGroups
 	memberships memoryMemberships
 	dispatcher  *memoryDispatcher
@@ -125,7 +125,7 @@ func newModuleShareFixture() *moduleShareFixture {
 		knownAccounts{f.account: true},
 		domainservice.NewGroupService(f.groups, f.memberships, f.dispatcher),
 	)
-	f.service = NewModuleShareService(memoryUnitOfWork{}, groupService, f.dispatcher)
+	f.service = NewGroupMemberService(memoryUnitOfWork{}, groupService, f.dispatcher)
 	return f
 }
 

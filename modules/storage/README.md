@@ -1,45 +1,29 @@
 # Storage service
 
-Рабочий пример использования go-sdk и исходник для генератора новых модулей.
+Модуль файлового хранилища: S3-совместимое хранилище (MinIO) поверх общего
+инфраструктурного каркаса go-sdk (MySQL, outbox/inbox, RabbitMQ).
 
 ## Сценарий
 
 ```text
-HTTP / gRPC → app → unit of work → echo + outbox (одна MySQL-транзакция)
-                                             ↓
-                                      relay → RabbitMQ
-                                             ↓
-                              message-handler → inbox → лог
+HTTP / gRPC (healthz, reflection)
+        ↓
+relay → RabbitMQ (outbox)
+        ↓
+message-handler → inbox
 ```
 
-HTTP: `POST /api/public/v1/echo` с JSON `{"body":"hello"}`. Ответ:
-`{"operationID":"<uuid>"}`. Пустая строка допустима; поле `body` обязательно.
-
-gRPC: `storageInternalAPI.StorageService/Echo`, запрос `{"Body":"hello"}`,
-ответ с `OperationID`. Сервер поддерживает reflection:
-
-```sh
-grpcurl -plaintext -d '{"Body":"hello"}' localhost:8081 \
-  storageInternalAPI.StorageService/Echo
-```
-
-Событие `storageEvents.Echo` содержит ID echo и исходную строку. SDK добавляет
-envelope с event ID, producer, type, временем и correlation ID. Общий exchange
-`domain-event` находится в `lib/event`; routing key модуля — `storage.Echo`.
+Бизнес-сценарии поверх S3 будут добавляться по мере развития модуля; сейчас
+реализована инфраструктура и файловое хранилище.
 
 ## Структура
 
 - `cmd`: конфигурация, команды запуска и файлы сборки зависимостей по подсистемам: MySQL, миграции, AMQP, события и серверы.
-- `internal/storage/app`: транзакционная граница через SDK `UnitOfWorkWithRepositoryProvider`.
-- `internal/storage/domain`: echo-модель, бизнес-операция, интерфейс репозитория и payload события; используется нативный пакет `uuid` Go 1.27.
-- `internal/storage/infra/mysql`: repository provider; `repository` содержит реализацию echo-репозитория, `migrations` — миграции модуля.
-- `internal/storage/infra/handlers`: HTTP, gRPC и события.
+- `internal/storage/domain`: интерфейс файлового хранилища.
+- `internal/storage/infra/s3`: реализация `FileStorage` поверх MinIO.
+- `internal/storage/infra/mysql`: repository provider; `migrations` — миграции модуля.
+- `internal/storage/infra/handlers`: обработчики событий.
 - `internal/integration-tests`: инфраструктура, контейнеры и интеграционные проверки.
-- `api`: protobuf/OpenAPI-контракты; generated Go-код исключён из Git.
-
-Repository provider хранит транзакционный клиент и выдаёт репозиторий с контекстом
-операции. `app` использует `ExecuteWithRepositoryProvider`; SQL-клиент в него не
-передаётся. Outbox и репозиторий используют один context и один экземпляр UOW.
 
 ## Запуск
 
@@ -75,13 +59,20 @@ mise run local-up
 | `STORAGE_MYSQL_READ_TIMEOUT` | `10s` |
 | `STORAGE_MYSQL_WRITE_TIMEOUT` | `10s` |
 | `STORAGE_AMQP_URL` | `amqp://local:local@localhost:5672/` |
-| `STORAGE_AMQP_QUEUE` | `storage.echo` |
+| `STORAGE_AMQP_QUEUE` | `storage.events` |
 | `STORAGE_AMQP_CONNECT_TIMEOUT` | `5s` |
 | `STORAGE_AMQP_PREFETCH_COUNT` | `10` |
 | `STORAGE_RELAY_INTERVAL` | `1s` |
 | `STORAGE_RELAY_BATCH_SIZE` | `100` |
 | `STORAGE_RELAY_PUBLISH_TIMEOUT` | `10s` |
 | `STORAGE_RELAY_LOCK_TIMEOUT` | `1s` |
+| `STORAGE_S3_ENDPOINT` | `localhost:9000` |
+| `STORAGE_S3_SECURE` | `false` |
+| `STORAGE_S3_ACCESS_KEY` | `local` |
+| `STORAGE_S3_SECRET_KEY` | `local` |
+| `STORAGE_S3_BUCKET` | `storage` |
+| `STORAGE_S3_REGION` | `us-east-1` |
+| `STORAGE_S3_CONNECT_TIMEOUT` | `5s` |
 
 DSN формируется рядом с connector через `mysqldriver.Config.FormatDSN()`;
 `parseTime` и `utf8mb4` включаются там же. `--debug` также включает подробные логи.
@@ -94,9 +85,8 @@ mise run //modules/storage:generate-migration "Create a new table"
 mise run //modules/storage:build
 ```
 
-Генератор создаёт и регистрирует новую миграцию. Реализуйте `Up`: начальная
-заглушка возвращает ошибку. Обе команды сервиса применяют все таргеты миграций:
-модуль, outbox и inbox.
+Генератор создаёт и регистрирует новую миграцию. Обе команды сервиса применяют
+все таргеты миграций: модуль, outbox и inbox.
 
 `build` генерирует контракты и локально собирает Linux-бинарник `dist/storage`.
 Dockerfile только копирует его в образ. Для нативного запуска используйте задачу
@@ -104,18 +94,14 @@ Dockerfile только копирует его в образ. Для натив
 
 ## Гарантии
 
-Успех API означает commit echo и outbox. Ошибка внутри транзакции откатывает обе
-записи. Повторный API-запрос создаёт новый echo.
-
 Оба процесса объявляют durable-очередь. Relay использует publisher confirms и
-повторяет неудавшиеся публикации. API сохраняет операции при потере RabbitMQ
-после запуска; backlog отправляется после восстановления соединения. Ошибка
-подключения при первоначальном запуске останавливает процесс.
+повторяет неудавшиеся публикации; backlog отправляется после восстановления
+соединения. Ошибка подключения при первоначальном запуске останавливает процесс.
 
 Доставка at-least-once. Inbox подавляет повторную обработку зафиксированных
-`(consumer, event_id)`. Логирование не атомарно с commit inbox: при сбое возможен
-повторный лог. Ошибки consumer и невалидные события попадают в `<queue>.dead`
-через общий exchange `domain-event.dead`. Автоматический retry consumer не включён.
+`(consumer, event_id)`. Ошибки consumer и невалидные события попадают в
+`<queue>.dead` через общий exchange `domain-event.dead`. Автоматический retry
+consumer не включён.
 
 HTTP и gRPC принудительно закрываются после grace timeout и возвращают ошибку,
 для которой `errors.Is(err, context.DeadlineExceeded)` истинно.
@@ -128,8 +114,8 @@ mise run //modules/storage:all
 mise run //modules/storage:integration-tests
 ```
 
-Интеграционные тесты проверяют HTTP и gRPC API, запись события в outbox,
-обработку через inbox, повторную доставку и некорректные HTTP-запросы.
+Интеграционные тесты проверяют файловое хранилище: загрузку и скачивание файлов,
+ошибку скачивания отсутствующего файла и удаление с отчётом об удалённых объектах.
 Задача mise собирает Linux-бинарник и Docker-образ. Testcontainers запускает
-сервис и consumer из этого образа вместе с MySQL и RabbitMQ в отдельной сети.
+сервис и consumer из этого образа вместе с MySQL, RabbitMQ и MinIO в отдельной сети.
 Тестовый MySQL-пароль содержит специальные символы для проверки DSN.

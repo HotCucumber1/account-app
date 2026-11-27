@@ -4,7 +4,6 @@ run = [
     { task = "modules" },
     { task = "build" },
     { task = "test" },
-    { task = "integration-tests" },
     { task = "lint" },
 ]
 
@@ -52,7 +51,7 @@ done
 run = "go mod tidy"
 
 [tasks.build]
-depends = ["generate"]
+depends = ["generate", "//modules/account:grpc-generate", "//modules/access:grpc-generate", "//modules/group:grpc-generate"]
 env = { GOOS = "linux", CGO_ENABLED = "0" }
 run = "go build -v -trimpath -o dist/notification ./cmd"
 
@@ -69,8 +68,9 @@ printf '%s\n' "$packages" | awk '!/\/internal\/integration-tests($|\/)/' | xargs
 run = "golangci-lint run"
 
 [tasks.integration-tests]
-depends = ["build"]
+depends = ["build", "//modules/account:build"]
 run = [
     "docker build --tag distributed-programming-notification:integration .",
+    "docker build --tag distributed-programming-account:integration ../account",
     "go test -v -count=1 ./internal/integration-tests",
 ]

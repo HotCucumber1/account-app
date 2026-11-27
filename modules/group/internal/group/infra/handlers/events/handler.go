@@ -22,10 +22,10 @@ func AccessEventTypes() []string {
 }
 
 type handler struct {
-	moduleShare *appservice.ModuleShareService
+	moduleShare *appservice.GroupMemberService
 }
 
-func NewHandler(moduleShare *appservice.ModuleShareService) event.Handler {
+func NewHandler(moduleShare *appservice.GroupMemberService) event.Handler {
 	return &handler{
 		moduleShare: moduleShare,
 	}

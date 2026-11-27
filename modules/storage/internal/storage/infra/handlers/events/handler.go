@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	storageevents "storage/api/events"
-
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
 )
 
@@ -21,14 +19,6 @@ func NewHandler(logger *slog.Logger) event.Handler {
 }
 
 func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
-	if envelope.Type() != "Echo" {
-		return fmt.Errorf("unsupported event type %q", envelope.Type())
-	}
-	var echo storageevents.Echo
-	err := envelope.UnmarshalPayload(&echo)
-	if err != nil {
-		return err
-	}
-	h.logger.InfoContext(ctx, "echo received", slog.String("echo_id", echo.ID), slog.String("body", echo.Body))
-	return nil
+	h.logger.ErrorContext(ctx, "unsupported event", slog.String("type", envelope.Type()))
+	return fmt.Errorf("unsupported event type %q", envelope.Type())
 }

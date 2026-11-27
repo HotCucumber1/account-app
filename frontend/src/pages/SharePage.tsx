@@ -86,7 +86,7 @@ export function SharePage() {
                 </p>
                 <form className="stack" onSubmit={submit}>
                     <label>
-                        Название группы
+                        Новая группа
                         <input
                             value={groupName}
                             onChange={(e) => setGroupName(e.target.value)}

@@ -12,21 +12,21 @@ import (
 	domainservice "group/internal/group/domain/service"
 )
 
-type ModuleShareService struct {
+type GroupMemberService struct {
 	unitOfWork UnitOfWork
 	groups     *GroupService
 	dispatcher domainservice.EventDispatcher
 }
 
-func NewModuleShareService(unitOfWork UnitOfWork, groups *GroupService, dispatcher domainservice.EventDispatcher) *ModuleShareService {
-	return &ModuleShareService{
+func NewGroupMemberService(unitOfWork UnitOfWork, groups *GroupService, dispatcher domainservice.EventDispatcher) *GroupMemberService {
+	return &GroupMemberService{
 		unitOfWork: unitOfWork,
 		groups:     groups,
 		dispatcher: dispatcher,
 	}
 }
 
-func (s *ModuleShareService) CreateGroup(ctx context.Context, input app.ShareGroupInput) error {
+func (s *GroupMemberService) CreateGroup(ctx context.Context, input app.ShareGroupInput) error {
 	err := s.unitOfWork.Execute(ctx, func(ctx context.Context) error {
 		err := s.groups.CreateGroupWithID(ctx, input.GroupID, input.Name)
 		if err != nil {
@@ -42,11 +42,15 @@ func (s *ModuleShareService) CreateGroup(ctx context.Context, input app.ShareGro
 		return err
 	}
 	return s.unitOfWork.Execute(ctx, func(ctx context.Context) error {
-		return s.dispatcher.Dispatch(ctx, model.ModuleShareGroupFailed{GroupID: input.GroupID, RoleID: input.RoleID, Reason: err.Error()})
+		return s.dispatcher.Dispatch(ctx, model.ModuleShareGroupFailed{
+			GroupID: input.GroupID,
+			RoleID:  input.RoleID,
+			Reason:  err.Error(),
+		})
 	})
 }
 
-func (s *ModuleShareService) DeleteGroup(ctx context.Context, groupID uuid.UUID) error {
+func (s *GroupMemberService) DeleteGroup(ctx context.Context, groupID uuid.UUID) error {
 	err := s.groups.DeleteGroup(ctx, groupID)
 	if errors.Is(err, domain.ErrGroupNotFound) {
 		return nil

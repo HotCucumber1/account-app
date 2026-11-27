@@ -12,8 +12,8 @@ routes:
       - id: auth-interceptor
       - id: access-interceptor
         parameters:
-          resource: module.product
-          action: access
+          resources: access,product
+          actions: admin,view
 
   - pattern: '^/assets/.+$'
     target: product-frontend:80

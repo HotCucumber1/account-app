@@ -39,6 +39,15 @@ type Module struct {
 	Env map[string]string
 }
 
+// Container describes an additional infrastructure container started on the shared network.
+type Container struct {
+	Name         string
+	Image        string
+	ExposedPorts []string
+	Env          map[string]string
+	WaitingFor   wait.Strategy
+}
+
 // App exposes addresses and logs of a started module.
 type App struct {
 	GRPCAddress string
@@ -49,26 +58,35 @@ type App struct {
 
 // Environment owns all containers of an end-to-end test run.
 type Environment struct {
-	network *testcontainers.DockerNetwork
-	rootDSN *mysqldriver.Config
-	amqpURL string
-	apps    map[string]*App
-	closers []func() error
+	network    *testcontainers.DockerNetwork
+	rootDSN    *mysqldriver.Config
+	amqpURL    string
+	apps       map[string]*App
+	containers map[string]testcontainers.Container
+	closers    []func() error
 }
 
 // Start launches infrastructure and modules. Message handlers of every module start before
 // any service, so no event published by a service is lost before its consumer queue exists.
 func Start(ctx context.Context, modules ...Module) (*Environment, error) {
+	return StartWithContainers(ctx, nil, modules...)
+}
+
+// StartWithContainers launches infrastructure, extra containers and modules.
+func StartWithContainers(ctx context.Context, containers []Container, modules ...Module) (*Environment, error) {
 	_ = os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")
-	e := &Environment{apps: make(map[string]*App, len(modules))}
-	err := e.start(ctx, modules)
+	e := &Environment{
+		apps:       make(map[string]*App, len(modules)),
+		containers: make(map[string]testcontainers.Container, len(containers)),
+	}
+	err := e.start(ctx, containers, modules)
 	if err != nil {
 		return e, errors.Join(err, e.Close())
 	}
 	return e, nil
 }
 
-func (e *Environment) start(ctx context.Context, modules []Module) error {
+func (e *Environment) start(ctx context.Context, containers []Container, modules []Module) error {
 	var err error
 	e.network, err = network.New(ctx)
 	if err != nil {
@@ -86,6 +104,12 @@ func (e *Environment) start(ctx context.Context, modules []Module) error {
 	err = e.startBroker(ctx)
 	if err != nil {
 		return err
+	}
+	for _, container := range containers {
+		err = e.startExtraContainer(ctx, container)
+		if err != nil {
+			return err
+		}
 	}
 	for _, module := range modules {
 		err = e.prepareModule(ctx, module.Name)
@@ -108,6 +132,15 @@ func (e *Environment) App(name string) *App {
 // AMQPURL is the broker URL reachable from the test process.
 func (e *Environment) AMQPURL() string {
 	return e.amqpURL
+}
+
+// ContainerAddress returns the host address of the given port of a started extra container.
+func (e *Environment) ContainerAddress(ctx context.Context, name, port string) (string, error) {
+	container, ok := e.containers[name]
+	if !ok {
+		return "", fmt.Errorf("testenv: container %q is not started", name)
+	}
+	return containerAddress(ctx, container, port)
 }
 
 // Logs returns logs of every module, used to diagnose failures.
@@ -247,6 +280,24 @@ func (m Module) has(command string) bool {
 		}
 	}
 	return false
+}
+
+func (e *Environment) startExtraContainer(ctx context.Context, extra Container) error {
+	container, err := e.startContainer(ctx, testcontainers.ContainerRequest{
+		Image:        extra.Image,
+		ExposedPorts: extra.ExposedPorts,
+		Networks:     []string{e.network.Name},
+		NetworkAliases: map[string][]string{
+			e.network.Name: {extra.Name},
+		},
+		Env:        extra.Env,
+		WaitingFor: extra.WaitingFor,
+	})
+	if err != nil {
+		return err
+	}
+	e.containers[extra.Name] = container
+	return nil
 }
 
 func (e *Environment) startApplication(ctx context.Context, module Module, command string) (testcontainers.Container, error) {
