@@ -65,41 +65,29 @@ func TestDuplicateGroupName(t *testing.T) {
 	require.Equal(t, http.StatusConflict, response.StatusCode())
 }
 
-func TestModuleShareChoreography(t *testing.T) {
+func TestMemberRolesGrantFailedCompensatesMembership(t *testing.T) {
 	app := env.App("group")
 	accountID := createAccount(t)
-	groupID, roleID := uuid.NewV7().String(), uuid.NewV7().String()
+	groupID := createGroup(t, "Group "+uuid.New().String())
 
-	publishAccessEvent(t, &accessevents.ModuleShareRequested{GroupID: groupID, GroupName: "Share " + groupID, AccountIDs: []string{accountID}, RoleID: roleID})
-	testenv.RequireEvent(t, app, func(e *groupevents.ModuleShareGroupCreated) bool {
-		return e.GroupID == groupID && e.RoleID == roleID
-	})
-	members, err := groupClient(t).GetGroupMembers(t.Context(), &groupinternalapi.GetGroupMembersRequest{GroupID: groupID})
+	added, err := publicClient(t).AddGroupMemberWithResponse(t.Context(), publicapi.GroupID(groupID), &publicapi.AddGroupMemberParams{XAccountID: adminParams()},
+		publicapi.AddGroupMemberJSONRequestBody{AccountId: openapitypes.UUID(uuid.MustParse(accountID))})
 	require.NoError(t, err)
-	require.Equal(t, []string{accountID}, members.AccountIDs)
+	require.Equal(t, http.StatusNoContent, added.StatusCode())
 
-	// Compensacia
-	publishAccessEvent(t, &accessevents.ModuleShareFailed{GroupID: groupID, RoleID: roleID, Reason: "role not found"})
-	testenv.RequireEvent(t, app, func(e *groupevents.GroupDeleted) bool {
-		return e.GroupID == groupID
+	publishAccessEvent(t, &accessevents.MemberRolesGrantFailed{
+		GroupID:   groupID.String(),
+		AccountID: accountID,
+		Reason:    "account not found",
 	})
-	_, err = groupClient(t).GetGroupMembers(t.Context(), &groupinternalapi.GetGroupMembersRequest{GroupID: groupID})
-	require.Equal(t, codes.NotFound, status.Code(err))
-}
+	testenv.RequireEvent(t, app, func(e *groupevents.MemberRemoved) bool {
+		return e.GroupID == groupID.String() && e.AccountID == accountID
+	})
 
-func TestModuleShareRejectsUnknownAccount(t *testing.T) {
-	groupID := uuid.NewV7().String()
-
-	publishAccessEvent(t, &accessevents.ModuleShareRequested{
-		GroupID:    groupID,
-		GroupName:  "Share " + groupID,
-		AccountIDs: []string{createAccount(t), uuid.NewV7().String()},
-		RoleID:     uuid.NewV7().String(),
+	membership, err := groupClient(t).CheckMembership(t.Context(), &groupinternalapi.CheckMembershipRequest{
+		GroupID:   groupID.String(),
+		AccountID: accountID,
 	})
-	_, failed := testenv.RequireEvent(t, env.App("group"), func(e *groupevents.ModuleShareGroupFailed) bool {
-		return e.GroupID == groupID
-	})
-	require.Contains(t, failed.Reason, "account not found")
-	_, err := groupClient(t).GetGroupMembers(t.Context(), &groupinternalapi.GetGroupMembersRequest{GroupID: groupID})
-	require.Equal(t, codes.NotFound, status.Code(err))
+	require.NoError(t, err)
+	require.False(t, membership.IsMember)
 }

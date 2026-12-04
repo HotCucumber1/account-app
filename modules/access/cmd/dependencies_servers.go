@@ -19,7 +19,7 @@ import (
 )
 
 func newHTTPServer(logger *slog.Logger, conf config.Env, s *services) (*http.Server, error) {
-	register, err := publichandler.Register(publichandler.NewHandler(s.service, s.moduleShare, s.queryService), logger)
+	register, err := publichandler.Register(publichandler.NewHandler(s.service, s.queryService), logger)
 	if err != nil {
 		return nil, err
 	}
@@ -38,8 +38,8 @@ func newGRPCServer(logger *slog.Logger, conf config.Env, s *services) (*grpc.Ser
 			grpcserver.UnaryInterceptor(grpcx.ErrorInterceptor(logger, internalhandler.ErrorCodes()...)),
 		},
 	}, func(server *grpcserver.Server) error {
-		internalapi.RegisterAccessServiceServer(server, internalhandler.NewHandler(s.service, s.checker, s.queryService))
-		gatewayapi.RegisterInterceptorServer(server, gatewayhandler.NewHandler(s.checker))
+		internalapi.RegisterAccessServiceServer(server, internalhandler.NewHandler(s.service, s.queryService))
+		gatewayapi.RegisterInterceptorServer(server, gatewayhandler.NewHandler(s.queryService))
 		reflection.Register(server)
 		return nil
 	})

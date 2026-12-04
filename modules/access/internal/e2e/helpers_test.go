@@ -1,31 +1,20 @@
 package e2e
 
 import (
-	"context"
-	"io"
-	"log/slog"
 	"net/http"
 	"testing"
-	"time"
 	"uuid"
-
-	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
-	"github.com/distributed-programming-2026/go-sdk/pkg/event"
-	eventamqp "github.com/distributed-programming-2026/go-sdk/pkg/event/amqp"
-	"google.golang.org/protobuf/proto"
 
 	openapitypes "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
 	"github.com/distributed-programming-2026/lib/common/grpcx"
-	domainevent "github.com/distributed-programming-2026/lib/event"
 	gatewayapi "github.com/distributed-programming-2026/lib/gateway/interceptor"
 
 	accessinternalapi "access/api/server/internalapi"
 	"access/api/server/publicapi"
 	accountinternalapi "account/api/server/internalapi"
-	groupinternalapi "group/api/server/internalapi"
 	grouppublicapi "group/api/server/publicapi"
 )
 
@@ -40,11 +29,6 @@ func dial(t *testing.T, module string) *grpc.ClientConn {
 func accessClient(t *testing.T) accessinternalapi.AccessServiceClient {
 	t.Helper()
 	return accessinternalapi.NewAccessServiceClient(dial(t, moduleID))
-}
-
-func groupClient(t *testing.T) groupinternalapi.GroupServiceClient {
-	t.Helper()
-	return groupinternalapi.NewGroupServiceClient(dial(t, "group"))
 }
 
 func interceptorClient(t *testing.T) gatewayapi.InterceptorClient {
@@ -92,37 +76,6 @@ func createModuleRole(t *testing.T, module string) (roleID openapitypes.UUID, re
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNoContent, attached.StatusCode(), string(attached.Body))
 	return role.JSON201.Id, resource
-}
-
-func startModuleShare(t *testing.T, roleID openapitypes.UUID, accountIDs ...string) string {
-	t.Helper()
-	ids := make([]openapitypes.UUID, 0, len(accountIDs))
-	for _, id := range accountIDs {
-		ids = append(ids, openapitypes.UUID(uuid.MustParse(id)))
-	}
-	response, err := publicClient(t).StartModuleShareWithResponse(t.Context(), &publicapi.StartModuleShareParams{XAccountID: admin()},
-		publicapi.StartModuleShareJSONRequestBody{GroupName: "Share " + uuid.New().String(), AccountIds: ids, RoleId: roleID})
-	require.NoError(t, err)
-	require.Equal(t, http.StatusAccepted, response.StatusCode(), string(response.Body))
-	return response.JSON202.GroupId.String()
-}
-
-func publishGroupEvent(t *testing.T, message proto.Message) {
-	t.Helper()
-	connection := amqp.NewConnection("group", amqp.ConnectionConfig{
-		URL:            env.AMQPURL(),
-		ConnectTimeout: time.Second,
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	defer func() {
-		require.NoError(t, connection.Stop())
-	}()
-	dispatcher, err := eventamqp.NewDispatcher(connection.Producer(domainevent.DomainExchange(), nil, nil))
-	require.NoError(t, err)
-	require.NoError(t, connection.Start())
-
-	envelope, err := event.New(context.Background(), "group", string(message.ProtoReflect().Descriptor().Name()), message)
-	require.NoError(t, err)
-	require.NoError(t, dispatcher.Dispatch(t.Context(), envelope))
 }
 
 func checkAccess(t *testing.T, accountID, resource, action string) bool {

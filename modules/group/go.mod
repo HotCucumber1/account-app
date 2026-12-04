@@ -3,7 +3,7 @@ module group
 go 1.27.1
 
 require (
-	access v0.0.0
+	access v0.0.0-00010101000000-000000000000
 	account v0.0.0
 	github.com/distributed-programming-2026/go-sdk/pkg/amqp v0.0.5
 	github.com/distributed-programming-2026/go-sdk/pkg/event v0.0.5

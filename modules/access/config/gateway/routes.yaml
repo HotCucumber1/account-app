@@ -2,7 +2,7 @@ kind: gateway/service/v1
 name: access
 weight: 100
 routes:
-  - pattern: '^/access/api/public/v1/(roles|permissions|subjects|module-shares)(/.*)?$'
+  - pattern: '^/access/api/public/v1/(roles|permissions|subjects)(/.*)?$'
     rewrite:
       old: '^/access/(.*)$'
       new: '/$1'

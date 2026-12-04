@@ -18,7 +18,6 @@ import (
 
 type services struct {
 	service      *appservice.GroupService
-	moduleShare  *appservice.GroupMemberService
 	queryService appquery.GroupQueryService
 }
 
@@ -42,7 +41,6 @@ func newServices(conf config.Env, db *database, dispatcher event.Dispatcher) (*s
 	)
 	return &services{
 		service:      groupService,
-		moduleShare:  appservice.NewGroupMemberService(unitOfWork, groupService, eventDispatcher),
 		queryService: query.NewGroupQueryService(db.unit),
 	}, conns, nil
 }

@@ -3,12 +3,14 @@ package events
 import (
 	"context"
 	"fmt"
+	"strings"
 	"uuid"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
 
 	accessevents "access/api/events"
 	accountevents "account/api/events"
+	cinemaregevents "cinemareg/api/events"
 	groupevents "group/api/events"
 	"notification/internal/notification/app"
 	"notification/internal/notification/infra/account"
@@ -16,16 +18,18 @@ import (
 )
 
 const (
-	accountCreated = "AccountCreated"
-	roleGranted    = "RoleGranted"
-	memberAdded    = "MemberAdded"
+	accountCreated   = "AccountCreated"
+	roleGranted      = "RoleGranted"
+	memberAdded      = "MemberAdded"
+	movieRecommended = "MovieRecommended"
 )
 
 func Subscriptions() map[string]string {
 	return map[string]string{
-		accountCreated: "account",
-		roleGranted:    "access",
-		memberAdded:    "group",
+		accountCreated:   "account",
+		roleGranted:      "access",
+		memberAdded:      "group",
+		movieRecommended: "cinemareg",
 	}
 }
 
@@ -79,9 +83,41 @@ func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
 		return h.send(ctx, templates.GroupMemberAdded, email, templates.Data{
 			"GroupID": message.GroupID,
 		})
+	case movieRecommended:
+		var message cinemaregevents.MovieRecommended
+		if err := envelope.UnmarshalPayload(&message); err != nil {
+			return err
+		}
+		return h.sendRecommendations(ctx, &message)
 	default:
 		return fmt.Errorf("unsupported event type %q", envelope.Type())
 	}
+}
+
+// sendRecommendations рассылает письма по получателям события. Событие
+// самодостаточно: notification — базовый сервис и не ходит в продуктовые модули.
+func (h *handler) sendRecommendations(ctx context.Context, message *cinemaregevents.MovieRecommended) error {
+	movie := message.GetMovie()
+	genres := strings.Join(movie.GetGenres(), ", ")
+	data := templates.Data{
+		"OwnerName":     message.GetOwnerName(),
+		"Title":         movie.GetTitle(),
+		"OriginalTitle": movie.GetOriginalTitle(),
+		"Year":          movie.GetYear(),
+		"Genres":        genres,
+		"Description":   movie.GetDescription(),
+		"PosterURL":     movie.GetPosterURL(),
+	}
+
+	for _, recipient := range message.GetRecipients() {
+		if recipient.GetEmail() == "" {
+			continue
+		}
+		if err := h.send(ctx, templates.MovieRecommended, recipient.GetEmail(), data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (h *handler) getAccountEmail(ctx context.Context, accountID string) (string, error) {

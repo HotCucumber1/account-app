@@ -141,3 +141,9 @@ type MovieList struct {
 	Items []MovieData
 	Total int
 }
+
+type RecommendMovieInput struct {
+	AccountID           uuid.UUID
+	MovieID             uuid.UUID
+	RecipientAccountIDs []uuid.UUID
+}

@@ -9,10 +9,7 @@
 
 - отдаёт список продуктов для сайдбара: `GET /api/public/v1/products` и
   `GET /api/public/v1/products/{id}` (аутентификация — заголовок `X-Account-ID` от шлюза);
-- предоставляет внутренний gRPC API `AppRegService` (`ListProducts`, `GetProduct`);
-- публикует событие `ProductsSynced` (полный снапшот реестра) в exchange `domain-event`
-  при старте — потребители (например, access) могут перестраивать политики;
-  публикация повторяется с интервалом `APPREG_REGISTRY_SYNC_INTERVAL`, пока не подтвердится.
+- предоставляет внутренний gRPC API `AppRegService` (`ListProducts`, `GetProduct`).
 
 ## Схема реестра
 
@@ -32,8 +29,7 @@ products:
 ## Конфигурация
 
 Только env-переменные (префикс `APPREG_`): `APP_GRACE_TIMEOUT`, `HTTP_ADDRESS` (`:8082`),
-`GRPC_ADDRESS` (`:8081`), `AMQP_URL`, `AMQP_CONNECT_TIMEOUT`, `REGISTRY_PATH`
-(`config/products.yaml`), `REGISTRY_SYNC_INTERVAL` (`5s`).
+`GRPC_ADDRESS` (`:8081`), `REGISTRY_PATH` (`config/products.yaml`).
 
 ## Разработка
 

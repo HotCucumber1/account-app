@@ -17,19 +17,16 @@ import (
 
 func NewHandler(
 	service *appservice.AccessService,
-	moduleShare *appservice.ModuleShareService,
 	queryService appquery.AccessQueryService,
 ) publicapi.StrictServerInterface {
 	return &handler{
 		service:      service,
-		moduleShare:  moduleShare,
 		queryService: queryService,
 	}
 }
 
 type handler struct {
 	service      *appservice.AccessService
-	moduleShare  *appservice.ModuleShareService
 	queryService appquery.AccessQueryService
 }
 
@@ -140,27 +137,6 @@ func (h *handler) RevokeRole(ctx context.Context, req publicapi.RevokeRoleReques
 		return nil, err
 	}
 	return publicapi.RevokeRole204Response{}, nil
-}
-
-func (h *handler) StartModuleShare(ctx context.Context, req publicapi.StartModuleShareRequestObject) (publicapi.StartModuleShareResponseObject, error) {
-	accountIDs := make([]uuid.UUID, 0, len(req.Body.AccountIds))
-	for _, id := range req.Body.AccountIds {
-		accountIDs = append(accountIDs, uuid.UUID(id))
-	}
-	groupID, err := h.moduleShare.GrantModuleAccess(ctx, app.StartModuleShareInput{
-		GroupName:  req.Body.GroupName,
-		AccountIDs: accountIDs,
-		RoleID:     uuid.UUID(req.Body.RoleId),
-	})
-	switch {
-	case errors.Is(err, domain.ErrInvalidModuleShare):
-		return publicapi.StartModuleShare400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
-	case errors.Is(err, domain.ErrRoleNotFound):
-		return publicapi.StartModuleShare404JSONResponse(errorResponse("role_not_found", err)), nil
-	case err != nil:
-		return nil, err
-	}
-	return publicapi.StartModuleShare202JSONResponse{GroupId: openapitypes.UUID(groupID)}, nil
 }
 
 func toRoles(roles []app.RoleData) []publicapi.Role {

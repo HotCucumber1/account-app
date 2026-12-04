@@ -3,15 +3,15 @@ import {Link, NavLink, useNavigate} from 'react-router-dom'
 import {useAuth} from '../auth'
 import {useAdmin} from '../admin'
 import {errorMessage, useToast} from '../toast'
-import {FilmIcon, GroupsIcon, HomeIcon, LogoutIcon, RolesIcon, ShareIcon, UsersIcon} from '../icons'
+import {FilmIcon, GroupsIcon, HomeIcon, LogoutIcon, RolesIcon, UsersIcon} from '../icons'
 
 const nav = [
     {to: '/', label: 'Профиль', icon: HomeIcon, end: true},
-    {to: '/cinemareg', label: 'Кинорегистр', icon: FilmIcon},
-    {to: '/share', label: 'Выдать модуль', icon: ShareIcon},
     {to: '/groups', label: 'Группы', icon: GroupsIcon},
     {to: '/roles', label: 'Роли и права', icon: RolesIcon},
     {to: '/users', label: 'Пользователи', icon: UsersIcon},
+    {to: '/cinemareg', label: 'Кино', icon: FilmIcon},
+    {to: '/product', label: 'Молодец!', icon: FilmIcon, href: true},
 ]
 
 // Каркас приложения: сайдбар с навигацией и топбар с профилем.
@@ -43,17 +43,24 @@ export function Layout({children}: { children: ReactNode }) {
                     <span className="brand-name">Account Console</span>
                 </Link>
                 <nav className="side-nav">
-                    {nav.map(({to, label, icon: Icon, end}) => (
-                        <NavLink
-                            key={to}
-                            to={to}
-                            end={end}
-                            className={({isActive}) => `nav-link${isActive ? ' active' : ''}`}
-                        >
-                            <Icon/>
-                            <span>{label}</span>
-                        </NavLink>
-                    ))}
+                    {nav.map(({to, label, icon: Icon, end, href}) =>
+                        href ? (
+                            <a key={to} className="nav-link" href={to}>
+                                <Icon/>
+                                <span>{label}</span>
+                            </a>
+                        ) : (
+                            <NavLink
+                                key={to}
+                                to={to}
+                                end={end}
+                                className={({isActive}) => `nav-link${isActive ? ' active' : ''}`}
+                            >
+                                <Icon/>
+                                <span>{label}</span>
+                            </NavLink>
+                        )
+                    )}
                 </nav>
                 <div className="sidebar-foot">
                     {isAdmin ? <span className="badge">access.admin</span> : null}

@@ -3,6 +3,7 @@ module cinemareg
 go 1.27.1
 
 require (
+	account v0.0.0-00010101000000-000000000000
 	github.com/distributed-programming-2026/go-sdk/pkg/amqp v0.0.5
 	github.com/distributed-programming-2026/go-sdk/pkg/event v0.0.5
 	github.com/distributed-programming-2026/go-sdk/pkg/logging v0.0.5
@@ -89,3 +90,5 @@ require (
 )
 
 replace github.com/distributed-programming-2026/lib => ../../lib
+
+replace account => ../account

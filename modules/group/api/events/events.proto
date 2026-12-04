@@ -27,15 +27,3 @@ message MemberRemoved {
   string AccountID = 2;
   string ActorID = 3;
 }
-
-message ModuleShareGroupCreated {
-  string GroupID = 1;
-  string RoleID = 2;
-  repeated string AccountIDs = 3;
-}
-
-message ModuleShareGroupFailed {
-  string GroupID = 1;
-  string RoleID = 2;
-  string Reason = 3;
-}

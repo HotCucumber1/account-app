@@ -124,7 +124,11 @@ func (s *accessQueryService) hasUserPermission(ctx context.Context, accountID uu
     			WHERE p.resource IN (?, ?) AND p.action IN (?, ?)
        			  AND ras.account_id = ?
 			)`,
-			resource, model.WildcardResource, action, model.WildcardAction, dbuuid.From(accountID),
+			resource,
+			model.WildcardResource,
+			action,
+			model.WildcardAction,
+			dbuuid.From(accountID),
 		)
 		return allowed, errors.WithStack(err)
 	})

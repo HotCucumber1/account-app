@@ -250,8 +250,6 @@ export const api = {
         request<void>('PUT', `${access}/subjects/${subjectType}/${subjectId}/roles/${roleId}`, token),
     revokeRole: (token: string, subjectType: SubjectType, subjectId: string, roleId: string) =>
         request<void>('DELETE', `${access}/subjects/${subjectType}/${subjectId}/roles/${roleId}`, token),
-    createModuleShare: (token: string, groupName: string, accountIds: string[], roleId: string) =>
-        request<{ groupId: string }>('POST', `${access}/module-shares`, token, {groupName, accountIds, roleId}),
 
     listGroups: (token: string) => request<Group[]>('GET', groups, token),
     createGroup: (token: string, name: string) => request<Group>('POST', groups, token, {name}),
@@ -280,6 +278,8 @@ export const api = {
     updateMovie: (token: string, id: string, patch: MovieUpdate) =>
         request<Movie>('PATCH', `${cinemareg}/movies/${id}`, token, patch),
     deleteMovie: (token: string, id: string) => request<void>('DELETE', `${cinemareg}/movies/${id}`, token),
+    recommendMovie: (token: string, movieId: string, accountIds: string[]) =>
+        request<void>('POST', `${cinemareg}/movies/${movieId}/recommendations`, token, {accountIds}),
 
     addNote: (token: string, movieId: string, body: string) =>
         request<Note>('POST', `${cinemareg}/movies/${movieId}/notes`, token, {body}),

@@ -112,6 +112,28 @@ func (s *AccessService) Grant(ctx context.Context, subject model.Subject, roleID
 	return s.dispatcher.Dispatch(ctx, model.RoleGranted{Subject: subject, RoleID: roleID})
 }
 
+func (s *AccessService) GrantToGroup(ctx context.Context, subject model.Subject, roleID uuid.UUID, accountIDs []uuid.UUID) error {
+	_, err := s.rolesRepo.FindByID(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	added, err := s.assignmentsRepo.Add(ctx, subject, roleID)
+	if err != nil {
+		return err
+	}
+	sources := make([]model.Source, 0, len(accountIDs))
+	for _, accountID := range accountIDs {
+		sources = append(sources, model.Source{AccountID: accountID, RoleID: roleID, GroupID: subject.ID})
+	}
+	if _, err := s.sourcesRepo.Store(ctx, sources); err != nil {
+		return err
+	}
+	if !added {
+		return nil
+	}
+	return s.dispatcher.Dispatch(ctx, model.RoleGranted{Subject: subject, RoleID: roleID})
+}
+
 func (s *AccessService) Revoke(ctx context.Context, subject model.Subject, roleID uuid.UUID) error {
 	removed, err := s.removeAssignment(ctx, subject, roleID)
 	if err != nil {
@@ -142,7 +164,11 @@ func (s *AccessService) RevokeAll(ctx context.Context, subject model.Subject) er
 
 func (s *AccessService) addAssignment(ctx context.Context, subject model.Subject, roleID uuid.UUID) (bool, error) {
 	if subject.Type == model.SubjectUser {
-		return s.sourcesRepo.Store(ctx, subject.ID, roleID, model.DirectSourceGroupID)
+		return s.sourcesRepo.Store(ctx, []model.Source{{
+			AccountID: subject.ID,
+			RoleID:    roleID,
+			GroupID:   model.DirectSourceGroupID,
+		}})
 	}
 	return s.assignmentsRepo.Add(ctx, subject, roleID)
 }

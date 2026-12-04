@@ -27,19 +27,16 @@ func ErrorCodes() []grpcx.ErrorCode {
 
 func NewHandler(
 	service *appservice.AccessService,
-	checker *appservice.AccessChecker,
 	queryService appquery.AccessQueryService,
 ) accessinternalapi.AccessServiceServer {
 	return &handler{
 		service:      service,
-		checker:      checker,
 		queryService: queryService,
 	}
 }
 
 type handler struct {
 	service      *appservice.AccessService
-	checker      *appservice.AccessChecker
 	queryService appquery.AccessQueryService
 	accessinternalapi.UnimplementedAccessServiceServer
 }
@@ -52,7 +49,7 @@ func (h handler) CheckAccess(ctx context.Context, req *accessinternalapi.CheckAc
 	if req.Resource == "" || req.Action == "" {
 		return nil, status.Error(codes.InvalidArgument, "Resource and Action are required")
 	}
-	allowed, err := h.checker.CheckAccess(ctx, accountID, req.Resource, req.Action)
+	allowed, err := h.queryService.HasPermission(ctx, model.Subject{Type: model.SubjectUser, ID: accountID}, req.Resource, req.Action)
 	if err != nil {
 		return nil, err
 	}

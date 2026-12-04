@@ -45,15 +45,24 @@ func toMessage(domainEvent model.Event) (proto.Message, error) {
 			SubjectID:   e.Subject.ID.String(),
 			RoleID:      e.RoleID.String(),
 		}, nil
-	case model.ModuleShareRequested:
-		return &accessevents.ModuleShareRequested{
-			GroupID:    e.GroupID.String(),
-			GroupName:  e.GroupName,
-			AccountIDs: toStrings(e.AccountIDs),
-			RoleID:     e.RoleID.String(),
+	case model.MemberRolesGranted:
+		return &accessevents.MemberRolesGranted{
+			GroupID:   e.GroupID.String(),
+			AccountID: e.AccountID.String(),
+			RoleIDs:   toStrings(e.RoleIDs),
 		}, nil
-	case model.ModuleShareFailed:
-		return &accessevents.ModuleShareFailed{GroupID: e.GroupID.String(), RoleID: e.RoleID.String(), Reason: e.Reason}, nil
+	case model.MemberRolesRevoked:
+		return &accessevents.MemberRolesRevoked{
+			GroupID:   e.GroupID.String(),
+			AccountID: e.AccountID.String(),
+			RoleIDs:   toStrings(e.RoleIDs),
+		}, nil
+	case model.MemberRolesGrantFailed:
+		return &accessevents.MemberRolesGrantFailed{
+			GroupID:   e.GroupID.String(),
+			AccountID: e.AccountID.String(),
+			Reason:    e.Reason,
+		}, nil
 	default:
 		return nil, errors.Errorf("unsupported domain event %s", domainEvent.EventName())
 	}

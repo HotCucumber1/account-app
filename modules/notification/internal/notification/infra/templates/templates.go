@@ -13,6 +13,7 @@ const (
 	Welcome          Kind = "welcome"
 	RoleGranted      Kind = "role_granted"
 	GroupMemberAdded Kind = "group_member_added"
+	MovieRecommended Kind = "movie_recommended"
 )
 
 type Data map[string]any
@@ -24,6 +25,7 @@ var kinds = map[Kind]bool{
 	Welcome:          true,
 	RoleGranted:      true,
 	GroupMemberAdded: true,
+	MovieRecommended: true,
 }
 
 func Render(kind Kind, data Data) (subject, body string, err error) {

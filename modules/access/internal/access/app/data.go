@@ -23,9 +23,3 @@ type AssignmentInput struct {
 	Subject model.Subject
 	RoleID  uuid.UUID
 }
-
-type StartModuleShareInput struct {
-	GroupName  string
-	AccountIDs []uuid.UUID
-	RoleID     uuid.UUID
-}

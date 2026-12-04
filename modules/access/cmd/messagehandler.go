@@ -41,10 +41,13 @@ func messageHandler(ctx context.Context, logger *slog.Logger, conf config.Env) (
 	if err != nil {
 		return err
 	}
-	s, err := newServices(conf, db, dispatcher)
+	s, conns, err := newServices(conf, db, dispatcher)
 	if err != nil {
 		return err
 	}
+	defer func() {
+		err = errors.Join(err, conns.Close())
+	}()
 
 	handler, err := newMessageHandler(logger, conf, db, s)
 	if err != nil {

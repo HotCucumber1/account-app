@@ -4,6 +4,10 @@ services:
     build:
       context: ./modules/notification
       dockerfile: Dockerfile
+    # Секрет (пароль SMTP) — в modules/notification/.env, файл не коммитится.
+    env_file:
+      - path: modules/notification/.env
+        required: false
     environment:
       NOTIFICATION_MYSQL_ADDRESS: mysql:3306
       NOTIFICATION_AMQP_URL: amqp://local:local@rabbitmq:5672/
@@ -12,7 +16,6 @@ services:
       NOTIFICATION_SMTP_PORT: "587"
       NOTIFICATION_SMTP_FROM: shadowpersik05@mail.ru
       NOTIFICATION_SMTP_USERNAME: shadowpersik05@mail.ru
-      NOTIFICATION_SMTP_PASSWORD: ${MAILRU_SMTP_PASSWORD}
       NOTIFICATION_SMTP_TIMEOUT: 30s
     ports:
       - "${NOTIFICATION_GRPC_PORT:-8081}:8081"
@@ -30,6 +33,9 @@ services:
   notification-message-handler:
     image: distributed-programming-notification:local
     command: [message-handler]
+    env_file:
+      - path: modules/notification/.env
+        required: false
     environment:
       NOTIFICATION_MYSQL_ADDRESS: mysql:3306
       NOTIFICATION_AMQP_URL: amqp://local:local@rabbitmq:5672/
@@ -38,7 +44,6 @@ services:
       NOTIFICATION_SMTP_PORT: "587"
       NOTIFICATION_SMTP_FROM: shadowpersik05@mail.ru
       NOTIFICATION_SMTP_USERNAME: shadowpersik05@mail.ru
-      NOTIFICATION_SMTP_PASSWORD: ${MAILRU_SMTP_PASSWORD}
       NOTIFICATION_SMTP_TIMEOUT: 30s
     ports:
       - "${NOTIFICATION_MESSAGE_HANDLER_PORT:-8083}:8082"

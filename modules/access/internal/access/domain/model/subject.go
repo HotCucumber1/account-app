@@ -17,6 +17,12 @@ const (
 
 var DirectSourceGroupID = uuid.UUID{}
 
+type Source struct {
+	AccountID uuid.UUID
+	RoleID    uuid.UUID
+	GroupID   uuid.UUID
+}
+
 type Subject struct {
 	Type SubjectType
 	ID   uuid.UUID

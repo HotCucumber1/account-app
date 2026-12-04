@@ -2,15 +2,10 @@ package integration_tests
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
-	"github.com/distributed-programming-2026/go-sdk/pkg/event"
-	eventamqp "github.com/distributed-programming-2026/go-sdk/pkg/event/amqp"
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
@@ -19,9 +14,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	domainevent "github.com/distributed-programming-2026/lib/event"
-
-	appregevents "appreg/api/events"
 	internalapi "appreg/api/server/internalapi"
 	publicapi "appreg/api/server/publicapi"
 )
@@ -104,91 +96,6 @@ func TestProductsGRPCAPI(t *testing.T) {
 	require.Equal(t, codes.NotFound, status.Code(err))
 }
 
-func TestProductsSyncedEvent(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(testLogWriter{}, nil))
-
-	collector := &syncedCollector{}
-	handler, err := eventamqp.NewHandler(event.ChainHandler(collector, event.HandlerLogging(logger)))
-	require.NoError(t, err)
-
-	connection := amqp.NewConnection(moduleID+"-test-consumer", amqp.ConnectionConfig{
-		URL:            testEnv.conf.AMQP.URL,
-		ConnectTimeout: time.Second,
-	}, logger)
-	defer func() {
-		require.NoError(t, connection.Stop())
-	}()
-
-	consumerCtx, cancel := context.WithCancel(t.Context())
-	consumer := connection.Consumer(
-		consumerCtx,
-		handler,
-		domainevent.DomainExchange(),
-		&amqp.QueueConfig{Name: moduleID + ".sync.test", Durable: false},
-		&amqp.BindConfig{
-			QueueName:    moduleID + ".sync.test",
-			ExchangeName: domainevent.DomainExchange().Name,
-			RoutingKeys:  []string{moduleID + ".ProductsSynced"},
-		},
-		&amqp.QoSConfig{PrefetchCount: 10},
-	)
-	defer func() {
-		cancel()
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
-		defer closeCancel()
-		require.NoError(t, consumer.Close(closeCtx))
-	}()
-
-	err = connection.Start()
-	require.NoError(t, err)
-
-	require.Eventually(t, func() bool {
-		return collector.count() > 0
-	}, 30*time.Second, 50*time.Millisecond)
-
-	snapshot := collector.snapshot()
-	require.Equal(t, moduleID, snapshot.Producer())
-	require.Equal(t, "ProductsSynced", snapshot.Type())
-	require.NotEmpty(t, snapshot.ID())
-	require.NotEmpty(t, snapshot.CorrelationID())
-
-	var payload appregevents.ProductsSynced
-	err = snapshot.UnmarshalPayload(&payload)
-	require.NoError(t, err)
-	require.Len(t, payload.Products, 2)
-	require.Equal(t, "cinema", payload.Products[0].ID)
-	require.Equal(t, "Cinema", payload.Products[0].Name)
-	require.Equal(t, "slides", payload.Products[1].ID)
-	require.Equal(t, testSlidesActions, payload.Products[1].Actions)
-}
-
-type syncedCollector struct {
-	mu        sync.Mutex
-	envelopes []event.Envelope
-}
-
-func (c *syncedCollector) Handle(_ context.Context, envelope event.Envelope) error {
-	if envelope.Type() != "ProductsSynced" {
-		return nil
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.envelopes = append(c.envelopes, envelope)
-	return nil
-}
-
-func (c *syncedCollector) count() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.envelopes)
-}
-
-func (c *syncedCollector) snapshot() event.Envelope {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.envelopes[0]
-}
-
 func TestInvalidHTTPRequests(t *testing.T) {
 	client := &http.Client{Timeout: time.Second}
 
@@ -208,10 +115,4 @@ func TestInvalidHTTPRequests(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, response.Body.Close())
 	require.Equal(t, http.StatusBadRequest, response.StatusCode)
-}
-
-type testLogWriter struct{}
-
-func (w testLogWriter) Write(p []byte) (int, error) {
-	return len(p), nil
 }

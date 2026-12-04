@@ -18,21 +18,35 @@ type DispatcherFactory interface {
 	NewEventDispatcher(ctx context.Context) domainservice.EventDispatcher
 }
 
+type AccountProvider interface {
+	GetInfo(ctx context.Context, accountID uuid.UUID) (AccountInfo, error)
+}
+
+type AccountInfo struct {
+	Email string
+	Name  string
+}
+
+const fallbackOwnerName = "Кинорегистр"
+
 type Service struct {
 	unit              uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider]
 	dispatcherFactory DispatcherFactory
 	metadata          MetadataProvider
+	accounts          AccountProvider
 }
 
 func NewService(
 	unit uow.UnitOfWorkWithRepositoryProvider[*inframysql.RepositoryProvider],
 	dispatcherFactory DispatcherFactory,
 	metadata MetadataProvider,
+	accounts AccountProvider,
 ) *Service {
 	return &Service{
 		unit:              unit,
 		dispatcherFactory: dispatcherFactory,
 		metadata:          metadata,
+		accounts:          accounts,
 	}
 }
 
@@ -325,4 +339,50 @@ func (s *Service) enrichByTitle(ctx context.Context, input AddMovieInput) AddMov
 	}
 	input.PosterURL = suggestions[0].PosterURL
 	return input
+}
+
+func (s *Service) RecommendMovie(ctx context.Context, input RecommendMovieInput) error {
+	recipients := normalizeRecipients(input.AccountID, input.RecipientAccountIDs)
+	if len(recipients) == 0 {
+		return errors.WithStack(domain.ErrInvalidMovie)
+	}
+	recipientsWithEmails := make([]model.MovieRecipient, 0, len(recipients))
+	for _, recipient := range recipients {
+		info, err := s.accounts.GetInfo(ctx, recipient)
+		if err != nil {
+			continue
+		}
+		recipientsWithEmails = append(recipientsWithEmails, model.MovieRecipient{
+			AccountID: recipient,
+			Email:     info.Email,
+		})
+	}
+	if len(recipientsWithEmails) == 0 {
+		return errors.WithStack(domain.ErrInvalidMovie)
+	}
+	ownerName := fallbackOwnerName
+	if info, err := s.accounts.GetInfo(ctx, input.AccountID); err == nil && info.Name != "" {
+		ownerName = info.Name
+	}
+
+	return s.unit.ExecuteWithRepositoryProvider(ctx, func(provider *inframysql.RepositoryProvider) error {
+		svc := domainservice.NewMovieService(provider.Movie(ctx), s.dispatcherFactory.NewEventDispatcher(ctx))
+		return svc.Recommend(ctx, input.AccountID, input.MovieID, ownerName, recipientsWithEmails)
+	})
+}
+
+func normalizeRecipients(owner uuid.UUID, recipients []uuid.UUID) []uuid.UUID {
+	seen := make(map[uuid.UUID]struct{}, len(recipients))
+	result := make([]uuid.UUID, 0, len(recipients))
+	for _, recipient := range recipients {
+		if recipient == owner || recipient == uuid.Nil() {
+			continue
+		}
+		if _, duplicate := seen[recipient]; duplicate {
+			continue
+		}
+		seen[recipient] = struct{}{}
+		result = append(result, recipient)
+	}
+	return result
 }

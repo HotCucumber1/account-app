@@ -1,5 +1,7 @@
 import {Navigate, Route, Routes} from 'react-router-dom'
+import {AccessRoute} from './AccessRoute'
 import {AdminRoute} from './AdminRoute'
+import {api} from './api'
 import {Layout} from './components/Layout'
 import {ProtectedRoute} from './ProtectedRoute'
 import {CabinetPage} from './pages/CabinetPage'
@@ -10,7 +12,6 @@ import {MoviesPage} from './pages/MoviesPage'
 import {ProductPage} from './pages/ProductPage'
 import {RegisterPage} from './pages/RegisterPage'
 import {RolesPage} from './pages/RolesPage'
-import {SharePage} from './pages/SharePage'
 import {UsersPage} from './pages/UsersPage'
 
 function guarded(element: React.ReactElement) {
@@ -25,6 +26,12 @@ function adminGuarded(element: React.ReactElement) {
     )
 }
 
+const cinemaregAccess = (
+    <>
+        Раздел доступен пользователям с правом <code>module.cinemareg:access</code>.
+    </>
+)
+
 export function App() {
     return (
         <Routes>
@@ -32,12 +39,29 @@ export function App() {
             <Route path="/register" element={<div className="container"><RegisterPage/></div>}/>
             <Route path="/" element={guarded(<Layout><CabinetPage/></Layout>)}/>
             <Route path="/product" element={guarded(<ProductPage/>)}/>
-            <Route path="/cinemareg" element={guarded(<Layout><MoviesPage/></Layout>)}/>
-            <Route path="/cinemareg/movies/:movieId" element={guarded(<Layout><MoviePage/></Layout>)}/>
+            <Route
+                path="/cinemareg"
+                element={guarded(
+                    <Layout>
+                        <AccessRoute check={(token) => api.getCatalogStats(token)} description={cinemaregAccess}>
+                            <MoviesPage/>
+                        </AccessRoute>
+                    </Layout>,
+                )}
+            />
+            <Route
+                path="/cinemareg/movies/:movieId"
+                element={guarded(
+                    <Layout>
+                        <AccessRoute check={(token) => api.getCatalogStats(token)} description={cinemaregAccess}>
+                            <MoviePage/>
+                        </AccessRoute>
+                    </Layout>,
+                )}
+            />
             <Route path="/users" element={adminGuarded(<UsersPage/>)}/>
             <Route path="/groups" element={adminGuarded(<GroupsPage/>)}/>
             <Route path="/roles" element={adminGuarded(<RolesPage/>)}/>
-            <Route path="/share" element={adminGuarded(<SharePage/>)}/>
             <Route path="*" element={<Navigate to="/" replace/>}/>
         </Routes>
     )

@@ -38,7 +38,7 @@ func NewRegistry(products []Product) (*Registry, error) {
 }
 
 func (r *Registry) List() []Product {
-	return append([]Product(nil), r.products...)
+	return r.products
 }
 
 func (r *Registry) FindByID(id string) (Product, error) {

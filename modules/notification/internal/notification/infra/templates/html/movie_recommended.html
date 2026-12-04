@@ -1,0 +1,30 @@
+{{define "subject"}}{{.OwnerName}} рекомендует вам посмотреть «{{.Title}}»{{end}}
+{{define "body"}}<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+</head>
+<body style="margin:0;padding:24px;background:#0a0d14;font-family:Arial,Helvetica,sans-serif;color:#eceef6;">
+    <div style="max-width:480px;margin:0 auto;background:#141826;border-radius:16px;overflow:hidden;">
+        {{if .PosterURL}}
+        <img src="{{.PosterURL}}" alt="Постер фильма «{{.Title}}»"
+             style="display:block;width:100%;max-height:420px;object-fit:cover;">
+        {{end}}
+        <div style="padding:24px;">
+            <h1 style="margin:0 0 8px;font-size:22px;">{{.OwnerName}} рекомендует посмотреть</h1>
+            <h2 style="margin:0 0 12px;font-size:18px;font-weight:normal;color:#9aa1b5;">
+                «{{.Title}}»{{if .OriginalTitle}} ({{.OriginalTitle}}){{end}}{{if .Year}}, {{.Year}}{{end}}
+            </h2>
+            {{if .Genres}}
+            <p style="margin:0 0 12px;color:#9aa1b5;font-size:14px;">{{.Genres}}</p>
+            {{end}}
+            {{if .Description}}
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.5;">{{.Description}}</p>
+            {{end}}
+            <p style="margin:0;font-size:14px;color:#9aa1b5;">
+                Рекомендация отправлена из Кинорегистра — откройте каталог, чтобы обсудить фильм.
+            </p>
+        </div>
+    </div>
+</body>
+</html>{{end}}

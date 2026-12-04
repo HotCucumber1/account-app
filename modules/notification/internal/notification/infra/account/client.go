@@ -18,6 +18,13 @@ var ErrAccountNotFound = errors.New("account not found")
 
 type Provider interface {
 	GetEmail(ctx context.Context, accountID uuid.UUID) (string, error)
+	GetInfo(ctx context.Context, accountID uuid.UUID) (Info, error)
+}
+
+// Info — публичные данные аккаунта: email и имя.
+type Info struct {
+	Email string
+	Name  string
 }
 
 var errorCodes = []grpcx.ErrorCode{
@@ -37,6 +44,14 @@ type client struct {
 }
 
 func (c *client) GetEmail(ctx context.Context, accountID uuid.UUID) (string, error) {
+	info, err := c.GetInfo(ctx, accountID)
+	if err != nil {
+		return "", err
+	}
+	return info.Email, nil
+}
+
+func (c *client) GetInfo(ctx context.Context, accountID uuid.UUID) (Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -44,7 +59,7 @@ func (c *client) GetEmail(ctx context.Context, accountID uuid.UUID) (string, err
 		AccountID: accountID.String(),
 	}, grpc.WaitForReady(true))
 	if err != nil {
-		return "", errors.WithStack(grpcx.MapError(err, errorCodes...))
+		return Info{}, errors.WithStack(grpcx.MapError(err, errorCodes...))
 	}
-	return info.Email, nil
+	return Info{Email: info.Email, Name: info.Name}, nil
 }

@@ -40,23 +40,3 @@ type MemberRemoved struct {
 func (MemberRemoved) EventName() string {
 	return "MemberRemoved"
 }
-
-type ModuleShareGroupCreated struct {
-	GroupID    uuid.UUID
-	RoleID     uuid.UUID
-	AccountIDs []uuid.UUID
-}
-
-func (ModuleShareGroupCreated) EventName() string {
-	return "ModuleShareGroupCreated"
-}
-
-type ModuleShareGroupFailed struct {
-	GroupID uuid.UUID
-	RoleID  uuid.UUID
-	Reason  string
-}
-
-func (ModuleShareGroupFailed) EventName() string {
-	return "ModuleShareGroupFailed"
-}

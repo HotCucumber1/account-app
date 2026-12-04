@@ -15,20 +15,17 @@
   `POST /groups/{id}/members`, `DELETE /groups/{id}/members/{accountID}`.
 - gRPC `groupInternalAPI.GroupService`: `GetAccountGroups`, `GetGroupMembers`
   (`NotFound`, если группы нет), `CheckMembership`.
-- События: `GroupCreated`, `GroupDeleted`, `MemberAdded`, `MemberRemoved`,
-  `ModuleShareGroupCreated`, `ModuleShareGroupFailed`.
+- События: `GroupCreated`, `GroupDeleted`, `MemberAdded`, `MemberRemoved`.
+  Их слушает `access`: при вступлении в группу участник автоматически получает
+  её роли, при выходе — теряет; при удалении группы её роли снимаются.
 
-## Шаринг модуля (хореография с access)
+## Компенсация (сага с access)
 
-`message-handler` слушает события `access` (очередь `group.access-events`):
-
-| Событие access | Реакция group | Событие group |
-|----------------|----------------|----------------|
-| `ModuleShareRequested` | создать группу с ID из события и добавить участников (одна транзакция) | `ModuleShareGroupCreated` или `ModuleShareGroupFailed` |
-| `ModuleShareFailed` | компенсация: удалить группу (идемпотентно) | `GroupDeleted` |
-
-`ModuleShareGroupFailed` публикуется при бизнес-отказе (имя занято, аккаунт не
-существует); технические ошибки не подтверждают сообщение.
+`message-handler` слушает событие `access.MemberRolesGrantFailed` (очередь
+`group.access-events`): если access не смог выдать участнику роли группы
+(например, аккаунт удалён), group компенсирует — исключает участника из группы
+и публикует `MemberRemoved`. Реакция идемпотентна: участника нет или группа
+удалена — событие подтверждается без действий.
 
 ## Конфигурация
 

@@ -42,16 +42,20 @@ message PermissionDetached {
   string ActorID = 3;
 }
 
-message ModuleShareRequested {
+message MemberRolesGranted {
   string GroupID = 1;
-  string GroupName = 2;
-  repeated string AccountIDs = 3;
-  string RoleID = 4;
-  string ActorID = 5;
+  string AccountID = 2;
+  repeated string RoleIDs = 3;
 }
 
-message ModuleShareFailed {
+message MemberRolesRevoked {
   string GroupID = 1;
-  string RoleID = 2;
+  string AccountID = 2;
+  repeated string RoleIDs = 3;
+}
+
+message MemberRolesGrantFailed {
+  string GroupID = 1;
+  string AccountID = 2;
   string Reason = 3;
 }

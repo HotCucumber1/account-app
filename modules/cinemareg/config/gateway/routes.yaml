@@ -38,7 +38,7 @@ routes:
         parameters:
           resource: module.cinemareg
           action: access
-  - pattern: '^/cinemareg/api/public/v1/movies/[^/]+/(notes|links)(/[^/]+)?$'
+  - pattern: '^/cinemareg/api/public/v1/movies/[^/]+/(notes|links|recommendations)(/[^/]+)?$'
     rewrite:
       old: '^/cinemareg/(.*)$'
       new: '/$1'

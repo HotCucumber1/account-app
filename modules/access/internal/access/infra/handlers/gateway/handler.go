@@ -11,7 +11,8 @@ import (
 
 	api "github.com/distributed-programming-2026/lib/gateway/interceptor"
 
-	appservice "access/internal/access/app/service"
+	appquery "access/internal/access/app/query"
+	"access/internal/access/domain/model"
 )
 
 const (
@@ -28,14 +29,14 @@ type accessCheck struct {
 	action   string
 }
 
-func NewHandler(checker *appservice.AccessChecker) api.InterceptorServer {
+func NewHandler(query appquery.AccessQueryService) api.InterceptorServer {
 	return &handler{
-		checker: checker,
+		query: query,
 	}
 }
 
 type handler struct {
-	checker *appservice.AccessChecker
+	query appquery.AccessQueryService
 	api.UnimplementedInterceptorServer
 }
 
@@ -54,7 +55,7 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	allowed := false
 	for _, check := range checks {
 		var err error
-		allowed, err = h.checker.CheckAccess(ctx, accountID, check.resource, check.action)
+		allowed, err = h.query.HasPermission(ctx, model.Subject{Type: model.SubjectUser, ID: accountID}, check.resource, check.action)
 		if err != nil {
 			return nil, err
 		}

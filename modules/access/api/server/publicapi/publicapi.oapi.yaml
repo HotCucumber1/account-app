@@ -132,32 +132,6 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
 
-  /api/public/v1/module-shares:
-    parameters:
-      - $ref: "#/components/parameters/AccountID"
-    post:
-      operationId: StartModuleShare
-      description: >
-        Публикует ModuleShareRequested. Дальше хореография через события: group создаёт
-        группу с участниками, access выдаёт ей роль; при отказе group удаляет группу.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ModuleShareCreate"
-      responses:
-        "202":
-          description: Module share requested
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ModuleShareAccepted"
-        "400":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-
 components:
   parameters:
     AccountID:
@@ -279,31 +253,3 @@ components:
       required:
         - name
 
-    ModuleShareCreate:
-      type: object
-      additionalProperties: false
-      properties:
-        groupName:
-          type: string
-        accountIds:
-          type: array
-          minItems: 1
-          items:
-            type: string
-            format: uuid
-        roleId:
-          type: string
-          format: uuid
-      required:
-        - groupName
-        - accountIds
-        - roleId
-
-    ModuleShareAccepted:
-      type: object
-      properties:
-        groupId:
-          type: string
-          format: uuid
-      required:
-        - groupId

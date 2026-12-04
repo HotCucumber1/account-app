@@ -5,21 +5,25 @@ import (
 	"uuid"
 
 	"access/internal/access/app"
+	"access/internal/access/app/provider"
 	"access/internal/access/domain/model"
 	domainservice "access/internal/access/domain/service"
 )
 
 type AccessService struct {
 	unitOfWork UnitOfWork
+	groups     provider.GroupProvider
 	service    *domainservice.AccessService
 }
 
 func NewAccessService(
 	unitOfWork UnitOfWork,
+	groups provider.GroupProvider,
 	service *domainservice.AccessService,
 ) *AccessService {
 	return &AccessService{
 		unitOfWork: unitOfWork,
+		groups:     groups,
 		service:    service,
 	}
 }
@@ -67,9 +71,20 @@ func (s *AccessService) DetachPermission(ctx context.Context, roleID, permission
 	})
 }
 
+// TODO по свитч кейсу вызывать
+
 func (s *AccessService) GrantRole(ctx context.Context, input app.AssignmentInput) error {
+	if input.Subject.Type != model.SubjectGroup {
+		return s.unitOfWork.Execute(ctx, func(ctx context.Context) error {
+			return s.service.Grant(ctx, input.Subject, input.RoleID)
+		})
+	}
+	memberIDs, err := s.groups.MemberIDs(ctx, input.Subject.ID)
+	if err != nil {
+		return err
+	}
 	return s.unitOfWork.Execute(ctx, func(ctx context.Context) error {
-		return s.service.Grant(ctx, input.Subject, input.RoleID)
+		return s.service.GrantToGroup(ctx, input.Subject, input.RoleID, memberIDs)
 	})
 }
 

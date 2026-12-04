@@ -10,59 +10,49 @@ import (
 	accessevents "access/api/events"
 	"group/internal/group/app"
 	appservice "group/internal/group/app/service"
+	"group/internal/group/domain"
 )
 
-const (
-	moduleShareRequested = "ModuleShareRequested"
-	moduleShareFailed    = "ModuleShareFailed"
-)
+const memberRolesGrantFailed = "MemberRolesGrantFailed"
 
 func AccessEventTypes() []string {
-	return []string{moduleShareRequested, moduleShareFailed}
+	return []string{memberRolesGrantFailed}
 }
 
 type handler struct {
-	moduleShare *appservice.GroupMemberService
+	groups *appservice.GroupService
 }
 
-func NewHandler(moduleShare *appservice.GroupMemberService) event.Handler {
+func NewHandler(groups *appservice.GroupService) event.Handler {
 	return &handler{
-		moduleShare: moduleShare,
+		groups: groups,
 	}
 }
 
 func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
 	switch envelope.Type() {
-	case moduleShareRequested:
-		var message accessevents.ModuleShareRequested
+	case memberRolesGrantFailed:
+		var message accessevents.MemberRolesGrantFailed
 		err := envelope.UnmarshalPayload(&message)
 		if err != nil {
 			return err
 		}
-		ids, err := parseUUIDs(append([]string{message.GroupID, message.RoleID}, message.AccountIDs...)...)
+		ids, err := parseUUIDs(message.GroupID, message.AccountID)
 		if err != nil {
 			return err
 		}
-		return h.moduleShare.CreateGroup(ctx, app.ShareGroupInput{
-			GroupID:    ids[0],
-			Name:       message.GroupName,
-			AccountIDs: ids[2:],
-			RoleID:     ids[1],
-		})
-	case moduleShareFailed:
-		var message accessevents.ModuleShareFailed
-		err := envelope.UnmarshalPayload(&message)
-		if err != nil {
-			return err
-		}
-		groupID, err := uuid.Parse(message.GroupID)
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		return h.moduleShare.DeleteGroup(ctx, groupID)
+		return h.compensate(ctx, ids[0], ids[1])
 	default:
 		return errors.Errorf("unsupported event type %q", envelope.Type())
 	}
+}
+
+func (h *handler) compensate(ctx context.Context, groupID, accountID uuid.UUID) error {
+	err := h.groups.RemoveMember(ctx, app.MemberInput{GroupID: groupID, AccountID: accountID})
+	if errors.Is(err, domain.ErrGroupNotFound) || errors.Is(err, domain.ErrMemberNotFound) {
+		return nil
+	}
+	return err
 }
 
 func parseUUIDs(values ...string) ([]uuid.UUID, error) {

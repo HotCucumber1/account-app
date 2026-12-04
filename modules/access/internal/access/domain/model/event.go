@@ -24,23 +24,32 @@ func (RoleRevoked) EventName() string {
 	return "RoleRevoked"
 }
 
-type ModuleShareRequested struct {
-	GroupID    uuid.UUID
-	GroupName  string
-	AccountIDs []uuid.UUID
-	RoleID     uuid.UUID
+type MemberRolesGranted struct {
+	GroupID   uuid.UUID
+	AccountID uuid.UUID
+	RoleIDs   []uuid.UUID
 }
 
-func (ModuleShareRequested) EventName() string {
-	return "ModuleShareRequested"
+func (MemberRolesGranted) EventName() string {
+	return "MemberRolesGranted"
 }
 
-type ModuleShareFailed struct {
-	GroupID uuid.UUID
-	RoleID  uuid.UUID
-	Reason  string
+type MemberRolesRevoked struct {
+	GroupID   uuid.UUID
+	AccountID uuid.UUID
+	RoleIDs   []uuid.UUID
 }
 
-func (ModuleShareFailed) EventName() string {
-	return "ModuleShareFailed"
+func (MemberRolesRevoked) EventName() string {
+	return "MemberRolesRevoked"
+}
+
+type MemberRolesGrantFailed struct {
+	GroupID   uuid.UUID
+	AccountID uuid.UUID
+	Reason    string
+}
+
+func (MemberRolesGrantFailed) EventName() string {
+	return "MemberRolesGrantFailed"
 }

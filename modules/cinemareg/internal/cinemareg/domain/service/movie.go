@@ -128,6 +128,30 @@ func (s *MovieService) Remove(ctx context.Context, accountID, id uuid.UUID) erro
 	})
 }
 
+func (s *MovieService) Recommend(ctx context.Context, accountID, id uuid.UUID, ownerName string, recipients []model.MovieRecipient) error {
+	movie, err := s.movies.FindByID(id)
+	if err != nil {
+		return err
+	}
+	if movie.AccountID() != accountID {
+		return errors.WithStack(domain.ErrMovieNotFound)
+	}
+	return s.dispatcher.Dispatch(ctx, model.MovieRecommended{
+		MovieID:   movie.ID(),
+		AccountID: movie.AccountID(),
+		OwnerName: ownerName,
+		Movie: model.MovieSummary{
+			Title:         movie.Title(),
+			OriginalTitle: movie.OriginalTitle(),
+			Year:          movie.Year(),
+			Genres:        movie.Genres(),
+			Description:   movie.Description(),
+			PosterURL:     movie.PosterURL(),
+		},
+		Recipients: recipients,
+	})
+}
+
 func (s *MovieService) Rate(ctx context.Context, accountID, id uuid.UUID, rating int) (model.Movie, error) {
 	if rating < minRating || rating > maxRating {
 		return model.Movie{}, errors.WithStack(domain.ErrInvalidMovie)

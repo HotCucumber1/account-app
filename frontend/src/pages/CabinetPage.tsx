@@ -76,10 +76,6 @@ export function CabinetPage() {
         <>
             <header className="page-head">
                 <h1>Профиль</h1>
-                {/* Полная загрузка: право на /product проверяет gateway, а не фронтенд. */}
-                <a className="btn secondary" href="/product">
-                    Перейти в продукт
-                </a>
             </header>
 
             <section className="card">

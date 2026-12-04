@@ -35,7 +35,7 @@ func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connectio
 }
 
 func newMessageHandler(logger *slog.Logger, conf config.Env, db *database, s *services) (amqp.Handler, error) {
-	handler, _, err := inbox.Decorate(eventhandler.NewHandler(s.moduleShare, s.membership), db.unit, inbox.Config{
+	handler, _, err := inbox.Decorate(eventhandler.NewHandler(s.membership), db.unit, inbox.Config{
 		Consumer: conf.AMQP.Queue,
 	})
 	if err != nil {

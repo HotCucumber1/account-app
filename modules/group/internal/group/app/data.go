@@ -20,10 +20,3 @@ type MemberInput struct {
 	GroupID   uuid.UUID
 	AccountID uuid.UUID
 }
-
-type ShareGroupInput struct {
-	GroupID    uuid.UUID
-	Name       string
-	AccountIDs []uuid.UUID
-	RoleID     uuid.UUID
-}

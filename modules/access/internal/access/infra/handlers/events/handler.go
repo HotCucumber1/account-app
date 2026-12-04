@@ -12,52 +12,27 @@ import (
 )
 
 const (
-	moduleShareGroupCreated = "ModuleShareGroupCreated"
-	groupDeleted            = "GroupDeleted"
-	memberAdded             = "MemberAdded"
-	memberRemoved           = "MemberRemoved"
+	groupDeleted  = "GroupDeleted"
+	memberAdded   = "MemberAdded"
+	memberRemoved = "MemberRemoved"
 )
 
 func GroupEventTypes() []string {
-	return []string{moduleShareGroupCreated, groupDeleted, memberAdded, memberRemoved}
+	return []string{groupDeleted, memberAdded, memberRemoved}
 }
 
 type handler struct {
-	moduleShare *appservice.ModuleShareService
-	membership  *appservice.GroupMembershipService
+	membership *appservice.GroupMembershipService
 }
 
-func NewHandler(
-	moduleShare *appservice.ModuleShareService,
-	membership *appservice.GroupMembershipService,
-) event.Handler {
+func NewHandler(membership *appservice.GroupMembershipService) event.Handler {
 	return &handler{
-		moduleShare: moduleShare,
-		membership:  membership,
+		membership: membership,
 	}
 }
 
 func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
 	switch envelope.Type() {
-	case moduleShareGroupCreated:
-		var message groupevents.ModuleShareGroupCreated
-		err := envelope.UnmarshalPayload(&message)
-		if err != nil {
-			return err
-		}
-		groupID, err := uuid.Parse(message.GroupID)
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		roleID, err := uuid.Parse(message.RoleID)
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		accountIDs, err := parseUUIDs(message.AccountIDs...)
-		if err != nil {
-			return err
-		}
-		return h.moduleShare.GrantToGroup(ctx, groupID, roleID, accountIDs)
 	case groupDeleted:
 		var message groupevents.GroupDeleted
 		err := envelope.UnmarshalPayload(&message)
@@ -68,7 +43,7 @@ func (h *handler) Handle(ctx context.Context, envelope event.Envelope) error {
 		if err != nil {
 			return errors.WithStack(err)
 		}
-		return h.moduleShare.RevokeGroup(ctx, groupID)
+		return h.membership.RevokeGroupRoles(ctx, groupID)
 	case memberAdded:
 		var message groupevents.MemberAdded
 		err := envelope.UnmarshalPayload(&message)

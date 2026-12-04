@@ -1,9 +1,10 @@
 import {FormEvent, useCallback, useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
-import {api, CatalogStats, Movie, MovieCreate, Suggestion, WatchStatus} from '../api'
+import {api, Account, CatalogStats, Movie, MovieCreate, Suggestion, WatchStatus} from '../api'
 import {formatGenres, parseGenres, statusClasses, statusLabels, watchStatuses} from '../cinemareg'
 import {useAuth} from '../auth'
 import {errorMessage, useToast} from '../toast'
+import {CloseIcon, DotsIcon} from '../icons'
 
 const pageSize = 20
 
@@ -53,6 +54,8 @@ export function MoviesPage() {
     const [sort, setSort] = useState<SortColumn | ''>('')
     const [order, setOrder] = useState<'asc' | 'desc'>('desc')
     const [offset, setOffset] = useState(0)
+    const [menuMovieID, setMenuMovieID] = useState<string | null>(null)
+    const [recommendTarget, setRecommendTarget] = useState<Movie | null>(null)
 
     const reload = useCallback(async () => {
         if (!token) return
@@ -207,11 +210,22 @@ export function MoviesPage() {
                                         <SortableHeader label="Оценка" column="rating"
                                                         sort={sort} order={order}
                                                         onToggle={toggleSort}/>
+                                        <th className="actions-header">Действия</th>
                                     </tr>
                                     </thead>
                                     <tbody>
                                     {movies.map((movie) => (
-                                        <MovieRow key={movie.id} movie={movie}/>
+                                        <MovieRow
+                                            key={movie.id}
+                                            movie={movie}
+                                            menuOpen={menuMovieID === movie.id}
+                                            onToggleMenu={() => setMenuMovieID(menuMovieID === movie.id ? null : movie.id)}
+                                            onCloseMenu={() => setMenuMovieID(null)}
+                                            onRecommend={() => {
+                                                setMenuMovieID(null)
+                                                setRecommendTarget(movie)
+                                            }}
+                                        />
                                     ))}
                                     </tbody>
                                 </table>
@@ -242,6 +256,10 @@ export function MoviesPage() {
                         </section>
                     )}
                 </>
+            )}
+
+            {recommendTarget && (
+                <RecommendDialog movie={recommendTarget} onClose={() => setRecommendTarget(null)}/>
             )}
         </>
     )
@@ -480,7 +498,19 @@ function StatsCard({stats}: { stats: CatalogStats }) {
     )
 }
 
-function MovieRow({movie}: { movie: Movie }) {
+function MovieRow({
+    movie,
+    menuOpen,
+    onToggleMenu,
+    onCloseMenu,
+    onRecommend,
+}: {
+    movie: Movie
+    menuOpen: boolean
+    onToggleMenu: () => void
+    onCloseMenu: () => void
+    onRecommend: () => void
+}) {
     return (
         <tr>
             <td>
@@ -504,6 +534,145 @@ function MovieRow({movie}: { movie: Movie }) {
             <td className="muted">{formatGenres(movie.genres) || '—'}</td>
             <td><span className={`status-chip ${statusClasses[movie.status]}`}>{statusLabels[movie.status]}</span></td>
             <td>{movie.rating != null ? <span className="rating">★ {movie.rating}</span> : '—'}</td>
+            <td className="actions-cell">
+                <button
+                    className="btn ghost small"
+                    aria-label="Действия"
+                    onClick={onToggleMenu}
+                >
+                    <DotsIcon/>
+                </button>
+                {menuOpen && (
+                    <>
+                        <div className="menu-backdrop" onClick={onCloseMenu}/>
+                        <div className="menu">
+                            <button className="menu-item" onClick={onRecommend}>
+                                Рекомендовать фильм
+                            </button>
+                        </div>
+                    </>
+                )}
+            </td>
         </tr>
+    )
+}
+
+// Диалог рекомендации: список пользователей системы с поиском и множественным выбором.
+// Отправка асинхронная: бэкенд принимает запрос и рассылает письма через событие.
+function RecommendDialog({movie, onClose}: { movie: Movie; onClose: () => void }) {
+    const {token, account, handleError} = useAuth()
+    const {toast} = useToast()
+
+    const [accounts, setAccounts] = useState<Account[]>([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+    const [search, setSearch] = useState('')
+    const [selected, setSelected] = useState<Set<string>>(new Set())
+    const [sending, setSending] = useState(false)
+
+    useEffect(() => {
+        let cancelled = false
+        setLoading(true)
+        setError(null)
+        api.listAccounts(token ?? '')
+            .then((list) => {
+                if (!cancelled) setAccounts(list)
+            })
+            .catch((e) => {
+                if (cancelled) return
+                handleError(e)
+                setError(errorMessage(e))
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [token])
+
+    const query = search.trim().toLowerCase()
+    const candidates = accounts.filter((candidate) => {
+        if (candidate.id === account?.id) return false
+        if (!query) return true
+        return candidate.name.toLowerCase().includes(query) || candidate.email.toLowerCase().includes(query)
+    })
+
+    function toggle(id: string) {
+        setSelected((previous) => {
+            const next = new Set(previous)
+            if (next.has(id)) {
+                next.delete(id)
+            } else {
+                next.add(id)
+            }
+            return next
+        })
+    }
+
+    async function share() {
+        if (!token || selected.size === 0) return
+        setSending(true)
+        try {
+            await api.recommendMovie(token, movie.id, [...selected])
+            toast('Рекомендация отправляется')
+            onClose()
+        } catch (e) {
+            handleError(e)
+            toast(errorMessage(e), 'error')
+        } finally {
+            setSending(false)
+        }
+    }
+
+    return (
+        <div className="modal-overlay" onClick={onClose}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+                <header className="modal-head">
+                    <h2>Рекомендовать «{movie.title}»</h2>
+                    <button className="btn ghost small" aria-label="Закрыть" onClick={onClose}>
+                        <CloseIcon/>
+                    </button>
+                </header>
+                <label className="grow">
+                    Поиск
+                    <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Имя или email"
+                        autoFocus
+                    />
+                </label>
+                {loading ? (
+                    <span className="spinner"/>
+                ) : error ? (
+                    <p className="error">{error}</p>
+                ) : candidates.length ? (
+                    <ul className="user-picker">
+                        {candidates.map((candidate) => (
+                            <li key={candidate.id}>
+                                <label className="user-row">
+                                    <input
+                                        type="checkbox"
+                                        checked={selected.has(candidate.id)}
+                                        onChange={() => toggle(candidate.id)}
+                                    />
+                                    <span className="user-name">{candidate.name}</span>
+                                    <span className="muted small">{candidate.email}</span>
+                                </label>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="muted">Пользователи не найдены</p>
+                )}
+                <div className="row">
+                    <button className="btn" disabled={sending || selected.size === 0} onClick={() => void share()}>
+                        Поделиться{selected.size ? ` (${selected.size})` : ''}
+                    </button>
+                </div>
+            </div>
+        </div>
     )
 }

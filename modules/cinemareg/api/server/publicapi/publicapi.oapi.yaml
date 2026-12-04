@@ -235,6 +235,25 @@ paths:
           description: Watch link removed
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/public/v1/movies/{movieId}/recommendations:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/MovieID"
+    post:
+      operationId: RecommendMovie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieRecommendation"
+      responses:
+        "202":
+          description: Recommendation accepted; emails are sent asynchronously
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/public/v1/stats:
     parameters:
       - $ref: "#/components/parameters/AccountID"
@@ -619,3 +638,14 @@ components:
       required:
         - items
         - total
+    MovieRecommendation:
+      type: object
+      additionalProperties: false
+      properties:
+        accountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - accountIds

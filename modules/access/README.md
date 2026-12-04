@@ -1,8 +1,7 @@
 # Access service
 
 RBAC платформы: роли, права, назначения ролей пользователям и группам, решение
-`CheckAccess` и access-интерсептор Gateway. Вместе с `group` участвует в
-хореографии «выдать модуль новой группе пользователей» (`module-share`).
+`CheckAccess` и access-интерсептор Gateway.
 
 ## Модель
 
@@ -18,33 +17,39 @@ RBAC платформы: роли, права, назначения ролей �
 его группам. Группы запрашиваются у модуля `group` (`GetAccountGroups`) синхронно, без
 кэша и только если прямых прав нет.
 
-## Шаринг модуля группе (хореография через события)
+## Роли группы и участников
 
-`POST /api/public/v1/module-shares {groupName, accountIds, roleId}` → `202 {groupId}`.
-Центрального координатора нет: access и group реагируют на события друг друга
-(outbox → RabbitMQ → inbox).
+Роль выдаётся группе напрямую: `PUT /api/public/v1/subjects/group/{groupID}/roles/{roleID}`
+(страница «Группы» в консоли). Участники получают роли группы автоматически
+в обоих направлениях:
 
 ```text
-access:  проверить роль              → ModuleShareRequested{groupId, name, accountIds, roleId}
-group:   группа + участники (1 tx)   → ModuleShareGroupCreated | ModuleShareGroupFailed
-access:  GrantRole(group, role)      → RoleGranted | ModuleShareFailed
-group:   на ModuleShareFailed удалить группу (компенсация) → GroupDeleted
-access:  на GroupDeleted снять все роли группы             → RoleRevoked
+выдача роли группе       → access: assignment + sources всем существующим участникам
+                           (состав запрашивается у group по внутреннему gRPC)
+group: MemberAdded       → access: проверка аккаунта, sources по ролям группы → MemberRolesGranted
+group: MemberRemoved     → access: снять sources участника → MemberRolesRevoked
+group: GroupDeleted      → access: RevokeAll — снять все роли группы и её sources
 ```
 
-- Неизвестный аккаунт или занятое имя → `ModuleShareGroupFailed`; группа не создаётся
-  (создание и участники — одна транзакция), компенсировать нечего.
-- Роль исчезла до выдачи → `ModuleShareFailed` → group удаляет группу.
-- Удаление группы любым способом снимает её роли в access.
-- ID группы генерирует access, реакции идемпотентны (повторная доставка безопасна).
+- Порядок не важен: участники, вступившие до выдачи роли, получают её проекцией
+  при `GrantRole`; вступившие после — проекцией при `MemberAdded`.
+- Права участника = прямые назначения ∪ роли его групп; прямой грант переживает
+  выход из группы, роль снимается, когда участник покидает все группы с этой ролью.
+- Удаление группы снимает её роли вместе с производными выдачами участникам.
 
-access слушает `group.ModuleShareGroupCreated`, `group.GroupDeleted` (очередь
-`access.group-events`).
+### Сага-компенсация
+
+Если аккаунт участника не существует (удалён между добавлением в группу и
+проекцией), access публикует `MemberRolesGrantFailed` — `group` компенсирует,
+исключая участника из группы (`MemberRemoved`), и состав снова согласован с
+выданными ролями. Технические ошибки компенсации не запускают: сообщение
+повторно доставляется через inbox. События `MemberRolesGranted` /
+`MemberRolesRevoked` / `MemberRolesGrantFailed` попадают в `audit`.
 
 ## API
 
 - HTTP (`/api/public/v1`): `roles`, `roles/{id}/permissions/{permissionID}`, `permissions`,
-  `subjects/{user|group}/{id}/roles[/{roleID}]`, `module-shares`. Через Gateway доступны
+  `subjects/{user|group}/{id}/roles[/{roleID}]`. Через Gateway доступны
   только с правом `access.admin`.
 - gRPC `accessInternalAPI.AccessService`: `CheckAccess`, `GrantRole`, `RevokeRole`,
   `ListRoles`, `ListSubjectRoles`.
@@ -61,7 +66,8 @@ interceptors:
 ```
 
   Нет `X-Account-ID` → 401, нет права → 403, иначе запрос идёт дальше.
-- События: `RoleGranted`, `RoleRevoked`, `ModuleShareRequested`, `ModuleShareFailed`.
+- События: `RoleGranted`, `RoleRevoked`, `MemberRolesGranted`, `MemberRolesRevoked`,
+  `MemberRolesGrantFailed`.
 
 ## Конфигурация
 
@@ -69,6 +75,8 @@ interceptors:
 
 | Переменная | По умолчанию |
 |------------|--------------|
+| `ACCESS_ACCOUNT_GRPC_ADDRESS` | `account-service:8081` |
+| `ACCESS_ACCOUNT_TIMEOUT` | `5s` |
 | `ACCESS_GROUP_GRPC_ADDRESS` | `group-service:8081` |
 | `ACCESS_GROUP_TIMEOUT` | `5s` |
 | `ACCESS_SEED_ADMIN_ACCOUNT_ID` | пусто — администратор не назначается |

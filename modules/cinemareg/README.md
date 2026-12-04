@@ -32,6 +32,7 @@ HTTP / gRPC → app → unit of work → MySQL + outbox (одна транзак
 | `DELETE` | `/movies/{movieId}` | удалить фильм (физическое удаление + `MovieRemoved`) |
 | `POST` / `PATCH` / `DELETE` | `/movies/{movieId}/notes[/{noteId}]` | заметки |
 | `POST` / `PATCH` / `DELETE` | `/movies/{movieId}/links[/{linkId}]` | ссылки на просмотр; `isPrimary` — основная ссылка (одна на фильм) |
+| `POST` | `/movies/{movieId}/recommendations` | порекомендовать фильм: `{accountIds: [...]}`; принимает запрос и рассылает письма асинхронно (202) |
 | `GET` | `/stats?since=` | агрегаты: количество по статусам, средняя оценка, средняя за период |
 
 Ошибки — `{code, message}`: `invalid_request` (400), `movie_not_found`,
@@ -50,8 +51,14 @@ HTTP / gRPC → app → unit of work → MySQL + outbox (одна транзак
 
 Exchange `domain-event`, routing key `cinemareg.<EventType>`: `MovieAdded`,
 `MovieUpdated`, `MovieRated`, `MovieRemoved`, `NoteAdded`, `NoteUpdated`,
-`NoteRemoved`, `WatchLinkAdded`, `WatchLinkRemoved`. Все события несут
-`MovieID` и `AccountID`.
+`NoteRemoved`, `WatchLinkAdded`, `WatchLinkRemoved`, `MovieRecommended`.
+Все события несут `MovieID` и `AccountID`.
+
+`MovieRecommended` — самодостаточное: помимо идентификаторов несёт имя
+владельца, сводку фильма (`MovieSummary`) и получателей с email
+(`RecommendationRecipient`). Email/имя резолвит сам `cinemareg` через internal
+gRPC `account` (`CINEMAREG_ACCOUNT_GRPC_ADDRESS`) до транзакции; потребители —
+в первую очередь базовый `notification` — не зависят от продуктовых сервисов.
 
 События `MovieAdded` и `MovieRated` предназначены для модуля `notification`;
 модуль `audit` получает их автоматически (слушает `#`). Сам `cinemareg` в v1
@@ -94,11 +101,10 @@ Exchange `domain-event`, routing key `cinemareg.<EventType>`: `MovieAdded`,
 - Gateway: `config/gateway/routes.yaml` — `/cinemareg/api/public/v1/...` через
   `auth-interceptor` и `access-interceptor` (ресурс `module.cinemareg`,
   действие `access`).
-- RBAC/module-share: как остальные модули платформы. Роль с правом
-  `module.cinemareg` / `access` создаётся администратором через API `access`
-  и выдаётся пользователям/группам; совместный доступ настраивается
-  хореографией `module-share` модулей `access` + `group`, код в `cinemareg`
-  для этого не требуется.
+- RBAC: как остальные модули платформы. Роль с правом `module.cinemareg` /
+  `access` создаётся администратором через API `access` и выдаётся
+  пользователям/группам (роли группы получают её участники автоматически),
+  код в `cinemareg` для этого не требуется.
 - `notification`: письма по `MovieAdded` / `MovieRated` (когда модуль добавит
   шаблоны).
 - `account`: `GetAccountInfo` нужен потребителям событий (например,
@@ -170,7 +176,7 @@ mise run //modules/cinemareg:generate-migration "Описание"
    соединение/транзакцию (NFR-5). При `externalId` дозаполняются только пустые
    поля, без него — только постер по названию (FR-23).
 10. **RBAC**: маршруты защищены `access-interceptor` с `resource:
-    module.cinemareg`, `action: access`. Роли/права и module-share создаются
+    module.cinemareg`, `action: access`. Роли/права создаются
     через API модуля `access` (как для других модулей); в `cinemareg` нет
     собственного кода RBAC. Чтение чужого каталога в v1 не реализовано — записи
     всегда адресованы владельцу `X-Account-ID` (FR-19: шаринг открывает доступ

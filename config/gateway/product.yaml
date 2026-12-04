@@ -51,10 +51,6 @@ routes:
     allowedMethods: [ GET ]
     interceptors:
       - id: auth-interceptor
-      - id: access-interceptor
-        parameters:
-          resource: module.cinemareg
-          action: access
 
   - pattern: '^/cinemareg/movies/.+$'
     rewrite:
@@ -64,7 +60,3 @@ routes:
     allowedMethods: [ GET ]
     interceptors:
       - id: auth-interceptor
-      - id: access-interceptor
-        parameters:
-          resource: module.cinemareg
-          action: access

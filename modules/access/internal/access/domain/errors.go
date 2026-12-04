@@ -13,5 +13,4 @@ var (
 	ErrInvalidPermission       = errors.New("invalid permission data")
 	ErrInvalidSubject          = errors.New("invalid subject")
 	ErrAssignmentNotFound      = errors.New("role is not assigned to the subject")
-	ErrInvalidModuleShare      = errors.New("invalid module share data")
 )

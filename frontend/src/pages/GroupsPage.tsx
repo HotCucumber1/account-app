@@ -225,6 +225,7 @@ function GroupDetails({
             </p>
 
             <h3>Участники</h3>
+            <p className="muted small">Участники автоматически получают роли группы при вступлении и теряют их при выходе.</p>
             {group.memberIds.length ? (
                 <ul className="members">
                     {group.memberIds.map((member) => (

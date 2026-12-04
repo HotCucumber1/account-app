@@ -30,15 +30,6 @@ export const HomeIcon = svg(
     </>,
 )
 
-export const ShareIcon = svg(
-    <>
-        <circle cx="6" cy="12" r="2.5"/>
-        <circle cx="18" cy="6" r="2.5"/>
-        <circle cx="18" cy="18" r="2.5"/>
-        <path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>
-    </>,
-)
-
 export const GroupsIcon = svg(
     <>
         <circle cx="9" cy="8" r="3.2"/>
@@ -80,5 +71,19 @@ export const FilmIcon = svg(
         <rect x="3" y="5" width="18" height="14" rx="2"/>
         <path d="M7 5v14M17 5v14"/>
         <path d="M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>
+    </>,
+)
+
+export const DotsIcon = svg(
+    <>
+        <circle cx="12" cy="5" r="1.4"/>
+        <circle cx="12" cy="12" r="1.4"/>
+        <circle cx="12" cy="19" r="1.4"/>
+    </>,
+)
+
+export const CloseIcon = svg(
+    <>
+        <path d="M6 6l12 12M18 6L6 18"/>
     </>,
 )

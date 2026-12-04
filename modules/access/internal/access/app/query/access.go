@@ -7,6 +7,8 @@ import (
 	"access/internal/access/domain/model"
 )
 
+// TODO лучше убрать QueryService
+
 type AccessQueryService interface {
 	ListRoles(ctx context.Context) ([]app.RoleData, error)
 	ListPermissions(ctx context.Context) ([]app.PermissionData, error)

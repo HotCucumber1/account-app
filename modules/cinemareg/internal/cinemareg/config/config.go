@@ -11,6 +11,7 @@ type Env struct {
 	HTTP     HTTP     `envconfig:"http"`
 	MySQL    MySQL    `envconfig:"mysql"`
 	AMQP     AMQP     `envconfig:"amqp"`
+	Account  Account  `envconfig:"account"`
 	Relay    Relay    `envconfig:"relay"`
 	Metadata Metadata `envconfig:"metadata"`
 }
@@ -62,6 +63,11 @@ type Metadata struct {
 	Timeout       time.Duration `envconfig:"timeout" default:"5s"`
 	CacheTTL      time.Duration `envconfig:"cache_ttl" default:"1h"`
 	RatePerSecond int           `envconfig:"rate_per_second" default:"5"`
+}
+
+type Account struct {
+	GRPCAddress string        `envconfig:"grpc_address" default:"account-service:8081"`
+	Timeout     time.Duration `envconfig:"timeout" default:"5s"`
 }
 
 func (c Env) Validate() error {

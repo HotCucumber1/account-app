@@ -8,10 +8,13 @@ import (
 
 	openapitypes "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/distributed-programming-2026/lib/common/testenv"
 
+	accountinternalapi "account/api/server/internalapi"
 	cinemaregevents "cinemareg/api/events"
 	internalapi "cinemareg/api/server/internalapi"
 	"cinemareg/api/server/publicapi"
@@ -28,6 +31,19 @@ func publicClient(t *testing.T) *publicapi.ClientWithResponses {
 
 func accountID() openapitypes.UUID {
 	return openapitypes.UUID(uuid.NewV7())
+}
+
+func createAccount(t *testing.T, email, name string) openapitypes.UUID {
+	t.Helper()
+	connection, err := grpc.NewClient(env.App("account").GRPCAddress, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = connection.Close() })
+	response, err := accountinternalapi.NewAccountServiceClient(connection).CreateAccount(t.Context(),
+		&accountinternalapi.CreateAccountRequest{Email: email, Name: name}, grpc.WaitForReady(true))
+	require.NoError(t, err)
+	id, err := uuid.Parse(response.AccountID)
+	require.NoError(t, err)
+	return openapitypes.UUID(id)
 }
 
 func addMovie(t *testing.T, client *publicapi.ClientWithResponses, account openapitypes.UUID, title string) publicapi.Movie {
@@ -203,7 +219,6 @@ func TestListFiltersAndSorting(t *testing.T) {
 	require.Len(t, paged.JSON200.Items, 2)
 	require.Equal(t, 3, paged.JSON200.Total)
 
-	// Сортировка по году: Матрица (1999), Начало (2010), Интерстеллар (2014).
 	for _, entry := range []struct {
 		movie publicapi.Movie
 		year  int
@@ -497,4 +512,54 @@ func TestSuggestFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, emptyQuery.StatusCode())
 	require.Empty(t, emptyQuery.JSON200.Items)
+}
+
+func TestRecommendMovie(t *testing.T) {
+	client := publicClient(t)
+	owner := createAccount(t, "recommend-owner@example.com", "Владелец")
+	movie := addMovie(t, client, owner, "Матрица")
+
+	recipient := createAccount(t, "recommend-recipient@example.com", "Получатель")
+	stranger := createAccount(t, "recommend-stranger@example.com", "Посторонний")
+	response, err := client.RecommendMovieWithResponse(t.Context(), movie.Id, &publicapi.RecommendMovieParams{XAccountID: owner},
+		publicapi.RecommendMovieJSONRequestBody{AccountIds: []openapitypes.UUID{recipient, owner, recipient, stranger}})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusAccepted, response.StatusCode(), string(response.Body))
+
+	envelope, recommended := testenv.RequireEvent(t, env.App("cinemareg"), func(e *cinemaregevents.MovieRecommended) bool {
+		return e.MovieID == movie.Id.String()
+	})
+	require.Equal(t, owner.String(), recommended.AccountID)
+	require.Equal(t, "Владелец", recommended.OwnerName)
+	require.Equal(t, movie.Title, recommended.GetMovie().GetTitle())
+	require.Equal(t, []string{recipient.String(), stranger.String()}, recipientIDs(recommended.Recipients))
+	require.Equal(t, []string{"recommend-recipient@example.com", "recommend-stranger@example.com"}, recipientEmails(recommended.Recipients))
+	require.Equal(t, "cinemareg", envelope.Producer())
+
+	empty, err := client.RecommendMovieWithResponse(t.Context(), movie.Id, &publicapi.RecommendMovieParams{XAccountID: owner},
+		publicapi.RecommendMovieJSONRequestBody{AccountIds: []openapitypes.UUID{owner}})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusBadRequest, empty.StatusCode(), string(empty.Body))
+
+	foreign := addMovie(t, client, stranger, "Начало")
+	forbidden, err := client.RecommendMovieWithResponse(t.Context(), foreign.Id, &publicapi.RecommendMovieParams{XAccountID: owner},
+		publicapi.RecommendMovieJSONRequestBody{AccountIds: []openapitypes.UUID{recipient}})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotFound, forbidden.StatusCode(), string(forbidden.Body))
+}
+
+func recipientIDs(recipients []*cinemaregevents.RecommendationRecipient) []string {
+	ids := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		ids = append(ids, recipient.GetAccountID())
+	}
+	return ids
+}
+
+func recipientEmails(recipients []*cinemaregevents.RecommendationRecipient) []string {
+	emails := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		emails = append(emails, recipient.GetEmail())
+	}
+	return emails
 }

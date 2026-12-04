@@ -57,3 +57,28 @@ message WatchLinkRemoved {
   string AccountID = 2;
   string WatchLinkID = 3;
 }
+
+// MovieRecommended — владелец порекомендовал фильм другим пользователям.
+// Событие самодостаточно: notification — базовый сервис без зависимостей
+// от продуктов, поэтому письмо собирается из данных события.
+message MovieRecommended {
+  string MovieID = 1;
+  string AccountID = 2;
+  string OwnerName = 3;
+  MovieSummary Movie = 4;
+  repeated RecommendationRecipient Recipients = 5;
+}
+
+message MovieSummary {
+  string Title = 1;
+  string OriginalTitle = 2;
+  int32 Year = 3;
+  repeated string Genres = 4;
+  string Description = 5;
+  string PosterURL = 6;
+}
+
+message RecommendationRecipient {
+  string AccountID = 1;
+  string Email = 2;
+}

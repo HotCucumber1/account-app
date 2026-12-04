@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/event"
+	"github.com/distributed-programming-2026/lib/common/grpcx"
 
 	"github.com/distributed-programming-2026/lib/common/uowx"
 
@@ -15,20 +16,30 @@ import (
 	"access/internal/access/config"
 	"access/internal/access/domain/model"
 	domainservice "access/internal/access/domain/service"
+	infraaccount "access/internal/access/infra/account"
 	infraevent "access/internal/access/infra/event"
+	infragroup "access/internal/access/infra/group"
 	"access/internal/access/infra/mysql/query"
 	"access/internal/access/infra/mysql/repository"
 )
 
 type services struct {
 	service      *appservice.AccessService
-	checker      *appservice.AccessChecker
-	moduleShare  *appservice.ModuleShareService
 	membership   *appservice.GroupMembershipService
 	queryService appquery.AccessQueryService
 }
 
-func newServices(_ config.Env, db *database, dispatcher event.Dispatcher) (*services, error) {
+func newServices(conf config.Env, db *database, dispatcher event.Dispatcher) (*services, grpcx.Connections, error) {
+	var conns grpcx.Connections
+	accountConn, err := conns.Dial(conf.Account.GRPCAddress)
+	if err != nil {
+		return nil, nil, err
+	}
+	groupConn, err := conns.Dial(conf.Group.GRPCAddress)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	unitOfWork := uowx.NewUnitOfWork(db.unit)
 	eventDispatcher := infraevent.NewDispatcher(infraevent.NewDispatcherFactory(appID, dispatcher))
 	roles := repository.NewRoleRepository(db.unit)
@@ -43,12 +54,10 @@ func newServices(_ config.Env, db *database, dispatcher event.Dispatcher) (*serv
 	)
 	queryService := query.NewAccessQueryService(db.unit)
 	return &services{
-		service:      appservice.NewAccessService(unitOfWork, accessService),
-		checker:      appservice.NewAccessChecker(queryService),
-		moduleShare:  appservice.NewModuleShareService(unitOfWork, roles, sources, accessService, eventDispatcher),
-		membership:   appservice.NewGroupMembershipService(unitOfWork, assignments, sources),
+		service:      appservice.NewAccessService(unitOfWork, infragroup.NewClient(groupConn, conf.Group.Timeout), accessService),
+		membership:   appservice.NewGroupMembershipService(unitOfWork, assignments, sources, infraaccount.NewClient(accountConn, conf.Account.Timeout), accessService, eventDispatcher),
 		queryService: queryService,
-	}, nil
+	}, conns, nil
 }
 
 func seedAdmin(ctx context.Context, logger *slog.Logger, conf config.Seed, s *services) error {

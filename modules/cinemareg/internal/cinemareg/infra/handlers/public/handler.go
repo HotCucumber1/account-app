@@ -293,6 +293,27 @@ func (h *handler) DeleteMovie(ctx context.Context, req publicapi.DeleteMovieRequ
 	return publicapi.DeleteMovie204Response{}, nil
 }
 
+func (h *handler) RecommendMovie(ctx context.Context, req publicapi.RecommendMovieRequestObject) (publicapi.RecommendMovieResponseObject, error) {
+	recipients := make([]uuid.UUID, 0, len(req.Body.AccountIds))
+	for _, recipient := range req.Body.AccountIds {
+		recipients = append(recipients, uuid.UUID(recipient))
+	}
+	err := h.service.RecommendMovie(ctx, app.RecommendMovieInput{
+		AccountID:           uuid.UUID(req.Params.XAccountID),
+		MovieID:             uuid.UUID(req.MovieId),
+		RecipientAccountIDs: recipients,
+	})
+	switch {
+	case errors.Is(err, domain.ErrMovieNotFound):
+		return publicapi.RecommendMovie404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse(errorResponse("movie_not_found", err))}, nil
+	case errors.Is(err, domain.ErrInvalidMovie):
+		return publicapi.RecommendMovie400JSONResponse{ErrorJSONResponse: errorResponse("invalid_request", err)}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.RecommendMovie202Response{}, nil
+}
+
 func valueOrEmpty(value *string) string {
 	if value == nil {
 		return ""

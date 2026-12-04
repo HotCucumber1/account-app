@@ -96,3 +96,29 @@ type WatchLinkRemoved struct {
 func (WatchLinkRemoved) EventName() string {
 	return "WatchLinkRemoved"
 }
+
+type MovieSummary struct {
+	Title         string
+	OriginalTitle string
+	Year          int
+	Genres        []string
+	Description   string
+	PosterURL     string
+}
+
+type MovieRecipient struct {
+	AccountID uuid.UUID
+	Email     string
+}
+
+type MovieRecommended struct {
+	MovieID    uuid.UUID
+	AccountID  uuid.UUID
+	OwnerName  string
+	Movie      MovieSummary
+	Recipients []MovieRecipient
+}
+
+func (MovieRecommended) EventName() string {
+	return "MovieRecommended"
+}

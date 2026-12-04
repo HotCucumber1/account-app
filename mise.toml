@@ -2,7 +2,6 @@ monorepo_root = true
 
 [env]
 _.source = "{{ config_root }}/mise-env/docker.sh"
-# Тесты сами останавливают контейнеры (testenv.Close), Ryuk не нужен.
 TESTCONTAINERS_RYUK_DISABLED = "true"
 
 [monorepo]

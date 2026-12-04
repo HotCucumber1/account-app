@@ -16,7 +16,6 @@ nginx (`compose.yaml`, сервис `product-frontend`) и открываетс�
 | `/product`| Продукт         | авторизованные с `module.product:access` |
 | `/cinemareg` | Кинорегистр (каталог фильмов) | авторизованные с `module.cinemareg:access` |
 | `/cinemareg/movies/:movieId` | Карточка фильма | авторизованные с `module.cinemareg:access` |
-| `/share`  | Выдать модуль   | только админ (`access:admin`) |
 | `/groups` | Группы          | только админ (`access:admin`) |
 | `/roles`  | Роли и права    | только админ (`access:admin`) |
 | `/users`  | Пользователи    | только админ (`access:admin`) |
@@ -27,20 +26,26 @@ nginx (`compose.yaml`, сервис `product-frontend`) и открываетс�
 дублируется в куке `access_token`, которую фронт выставляет при логине (`src/auth.tsx`):
 браузерная навигация по URL не отправляет `Authorization`. На клиенте админ-роуты
 дополнительно обёрнуты в `AdminRoute` (`src/AdminRoute.tsx`), право проверяется запросом
-списка ролей (`src/admin.tsx`).
+списка ролей (`src/admin.tsx`). Страничные роуты `/cinemareg` на gateway право
+не проверяют (иначе браузер получает голый 403 вместо SPA); право проверяет
+клиентский `AccessRoute` (`src/AccessRoute.tsx`) пробным запросом к защищённому
+API (`GET /cinemareg/api/public/v1/stats`), при 403 рисуется карточка
+«Недостаточно прав» (`src/ForbiddenCard.tsx`).
 
 ## Структура
 
 - `src/api.ts` — HTTP-клиент и типы (auth, account, access, group, appreg, cinemareg).
 - `src/auth.tsx` — сессия (токен + аккаунт), провайдер `AuthProvider`.
 - `src/admin.tsx` — проверка права `access.admin`, провайдер `AdminProvider`.
+- `src/AccessRoute.tsx` — клиентская проверка права на странице (кинорегистр).
+- `src/ForbiddenCard.tsx` — карточка «403 Недостаточно прав».
 - `src/toast.tsx` — всплывающие уведомления.
 - `src/cinemareg.ts` — подписи статусов просмотра и типов ссылок кинорегистра.
 - `src/components/Layout.tsx` — каркас: сайдбар с навигацией и топбар.
 - `src/components/SubjectRoles.tsx` — блок «роли субъекта» (выдача/отзыв), общий для
   страниц «Группы» и «Пользователи».
-- `src/pages/` — страницы: профиль, кинорегистр (каталог и карточка фильма), выдача
-  модуля, группы, роли и права, пользователи.
+- `src/pages/` — страницы: профиль, кинорегистр (каталог и карточка фильма), группы,
+  роли и права, пользователи.
 - `src/styles.css` — дизайн-система (тёмная тема, glassmorphism).
 
 ## Разработка и сборка

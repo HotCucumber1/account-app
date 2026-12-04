@@ -10,8 +10,11 @@ import (
 var env *testenv.Environment
 
 func TestMain(m *testing.M) {
-	os.Exit(testenv.Main(m, &env, testenv.Module{
-		Name:     "cinemareg",
-		Commands: []string{testenv.CommandService, testenv.CommandMessageHandler},
-	}))
+	os.Exit(testenv.Main(m, &env,
+		testenv.Module{Name: "account", Commands: []string{testenv.CommandService}},
+		testenv.Module{Name: "cinemareg",
+			Commands: []string{testenv.CommandService, testenv.CommandMessageHandler},
+			Env:      map[string]string{"ACCOUNT_GRPC_ADDRESS": "account-service:8081"},
+		},
+	))
 }

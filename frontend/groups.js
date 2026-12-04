@@ -68,7 +68,7 @@ initLogout();
 loadWhoami().catch((error) => showToast(errorMessage(error), true));
 loadGroups().catch((error) => showToast(errorMessage(error), true));
 
-// Страница открывается с конкретной группой: /groups?group=<id> (ссылка со страницы «Выдать модуль»).
+// Страница открывается с конкретной группой: /groups?group=<id>.
 const requestedGroup = new URLSearchParams(window.location.search).get('group');
 if (requestedGroup) {
   showGroup(requestedGroup).catch((error) => showToast(errorMessage(error), true));
