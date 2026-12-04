@@ -74,6 +74,13 @@ export const FilmIcon = svg(
     </>,
 )
 
+export const CompassIcon = svg(
+    <>
+        <circle cx="12" cy="12" r="9"/>
+        <path d="m15.5 8.5-2.3 5.2-5.2 2.3 2.3-5.2Z"/>
+    </>,
+)
+
 export const DotsIcon = svg(
     <>
         <circle cx="12" cy="5" r="1.4"/>

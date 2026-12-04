@@ -1,0 +1,469 @@
+openapi: 3.0.0
+info:
+  version: 1.0.0
+  title: Explorer service public API
+  x-api-identifier: explorerpublicapi
+paths:
+  /api/public/v1/tracks:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    post:
+      operationId: CreateTrack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/Track"
+        "400":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: ListTracks
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TrackStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Tracks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackList"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/public/v1/tracks/{trackId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/TrackID"
+    get:
+      operationId: GetTrack
+      responses:
+        "200":
+          $ref: "#/components/responses/Track"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: CompleteTrack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackComplete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Track"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/v1/tracks/{trackId}/points:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+      - $ref: "#/components/parameters/TrackID"
+    post:
+      operationId: RecordPoints
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PointsCreate"
+      responses:
+        "200":
+          description: Points recorded; returns how many new cells were explored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointsRecordedResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    get:
+      operationId: ListPoints
+      parameters:
+        - name: after
+          in: query
+          description: Return points recorded strictly after this timestamp
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        "200":
+          description: Track points
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointList"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/v1/stats/me:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: GetMyStats
+      responses:
+        "200":
+          description: Personal exploration statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExplorerStats"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/public/v1/stats/overview:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: GetOverviewStats
+      responses:
+        "200":
+          description: Statistics across all users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverviewStats"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/public/v1/leaderboard:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      operationId: GetLeaderboard
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        "200":
+          description: Top users by explored area
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leaderboard"
+        "400":
+          $ref: "#/components/responses/Error"
+
+components:
+  parameters:
+    AccountID:
+      name: X-Account-ID
+      in: header
+      required: true
+      description: Authenticated account, set by the API gateway
+      schema:
+        type: string
+        format: uuid
+    TrackID:
+      name: trackId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Track not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Track:
+      description: Track
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Track"
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+        - code
+        - message
+    TrackStatus:
+      type: string
+      enum: [ active, completed ]
+    TrackCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+          description: Defaults to the current server time
+    TrackComplete:
+      type: object
+      additionalProperties: false
+      properties:
+        endedAt:
+          type: string
+          format: date-time
+      required:
+        - endedAt
+    Track:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/TrackStatus"
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        distanceMeters:
+          type: number
+          format: double
+        pointCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - accountId
+        - status
+        - startedAt
+        - endedAt
+        - distanceMeters
+        - pointCount
+        - createdAt
+        - updatedAt
+    TrackList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Track"
+        total:
+          type: integer
+      required:
+        - items
+        - total
+    TrackPoint:
+      type: object
+      additionalProperties: false
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        timestamp:
+          type: string
+          format: date-time
+        accuracy:
+          type: number
+          format: double
+          nullable: true
+          description: GPS accuracy in meters
+        exploreRadius:
+          type: number
+          format: double
+          description: Exploration radius in meters used to mark cells around the point
+      required:
+        - latitude
+        - longitude
+        - timestamp
+        - exploreRadius
+    PointsCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackPoint"
+      required:
+        - points
+    PointsRecordedResult:
+      type: object
+      properties:
+        recorded:
+          type: integer
+        cellsExplored:
+          type: integer
+          description: Number of newly explored grid cells
+      required:
+        - recorded
+        - cellsExplored
+    Point:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        trackId:
+          type: string
+          format: uuid
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        timestamp:
+          type: string
+          format: date-time
+        accuracy:
+          type: number
+          format: double
+          nullable: true
+        exploreRadius:
+          type: number
+          format: double
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - trackId
+        - latitude
+        - longitude
+        - timestamp
+        - exploreRadius
+        - createdAt
+    PointList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Point"
+      required:
+        - items
+    ExplorerStats:
+      type: object
+      properties:
+        trackCount:
+          type: integer
+        completedTrackCount:
+          type: integer
+        totalDistanceMeters:
+          type: number
+          format: double
+        exploredCellCount:
+          type: integer
+        totalAreaSquareMeters:
+          type: number
+          format: double
+      required:
+        - trackCount
+        - completedTrackCount
+        - totalDistanceMeters
+        - exploredCellCount
+        - totalAreaSquareMeters
+    OverviewStats:
+      type: object
+      properties:
+        userCount:
+          type: integer
+        trackCount:
+          type: integer
+        totalDistanceMeters:
+          type: number
+          format: double
+        exploredCellCount:
+          type: integer
+        totalAreaSquareMeters:
+          type: number
+          format: double
+      required:
+        - userCount
+        - trackCount
+        - totalDistanceMeters
+        - exploredCellCount
+        - totalAreaSquareMeters
+    Leaderboard:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeaderboardEntry"
+      required:
+        - items
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank:
+          type: integer
+        accountId:
+          type: string
+          format: uuid
+        trackCount:
+          type: integer
+        totalDistanceMeters:
+          type: number
+          format: double
+        exploredCellCount:
+          type: integer
+        totalAreaSquareMeters:
+          type: number
+          format: double
+      required:
+        - rank
+        - accountId
+        - trackCount
+        - totalDistanceMeters
+        - exploredCellCount
+        - totalAreaSquareMeters

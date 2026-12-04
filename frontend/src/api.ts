@@ -165,6 +165,31 @@ export type Product = {
     actions?: string[]
 }
 
+export type ExplorerStats = {
+    trackCount: number
+    completedTrackCount: number
+    totalDistanceMeters: number
+    exploredCellCount: number
+    totalAreaSquareMeters: number
+}
+
+export type OverviewStats = {
+    userCount: number
+    trackCount: number
+    totalDistanceMeters: number
+    exploredCellCount: number
+    totalAreaSquareMeters: number
+}
+
+export type LeaderboardEntry = {
+    rank: number
+    accountId: string
+    trackCount: number
+    totalDistanceMeters: number
+    exploredCellCount: number
+    totalAreaSquareMeters: number
+}
+
 export class ApiError extends Error {
     constructor(
         readonly status: number,
@@ -209,6 +234,7 @@ const access = '/access/api/public/v1'
 const groups = '/group/api/public/v1/groups'
 const cinemareg = '/cinemareg/api/public/v1'
 const appreg = '/appreg/api/public/v1'
+const explorer = '/explorer/api/public/v1'
 
 function query(params: Record<string, string | number | undefined>): string {
     const search = new URLSearchParams()
@@ -296,6 +322,11 @@ export const api = {
         request<void>('DELETE', `${cinemareg}/movies/${movieId}/links/${linkId}`, token),
 
     getCatalogStats: (token: string) => request<CatalogStats>('GET', `${cinemareg}/stats`, token),
+
+    getExplorerStats: (token: string) => request<ExplorerStats>('GET', `${explorer}/stats/me`, token),
+    getExplorerOverview: (token: string) => request<OverviewStats>('GET', `${explorer}/stats/overview`, token),
+    getExplorerLeaderboard: (token: string, limit = 20) =>
+        request<{ items: LeaderboardEntry[] }>('GET', `${explorer}/leaderboard${query({limit})}`, token),
 
     listProducts: (token: string) => request<Product[]>('GET', `${appreg}/products`, token),
 }

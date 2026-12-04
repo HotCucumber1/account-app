@@ -10,6 +10,7 @@ const proxy = {
     '/group/api': {target: gateway, changeOrigin: true},
     '/appreg/api': {target: gateway, changeOrigin: true},
     '/cinemareg/api': {target: gateway, changeOrigin: true},
+    '/explorer/api': {target: gateway, changeOrigin: true},
 }
 
 export default defineConfig({

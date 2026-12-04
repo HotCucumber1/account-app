@@ -7,6 +7,7 @@ use (
 	./modules/audit
 	./modules/auth
 	./modules/cinemareg
+	./modules/explorer
 	./modules/group
 	./modules/notification
 	./modules/session

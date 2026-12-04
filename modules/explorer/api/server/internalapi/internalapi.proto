@@ -1,0 +1,39 @@
+syntax = "proto3";
+package explorerInternalAPI;
+
+option go_package = "/.;explorerinternalapi";
+
+import "google/protobuf/timestamp.proto";
+
+service ExplorerService {
+  rpc GetTrack(GetTrackRequest) returns (TrackInfo);
+  rpc ListTracks(ListTracksRequest) returns (TrackList);
+}
+
+message GetTrackRequest {
+  string TrackID = 1;
+  string AccountID = 2;
+}
+
+message ListTracksRequest {
+  string AccountID = 1;
+  int32 Limit = 2;
+  int32 Offset = 3;
+}
+
+message TrackInfo {
+  string ID = 1;
+  string AccountID = 2;
+  string Status = 3;
+  google.protobuf.Timestamp StartedAt = 4;
+  google.protobuf.Timestamp EndedAt = 5;
+  double DistanceMeters = 6;
+  int32 PointCount = 7;
+  google.protobuf.Timestamp CreatedAt = 8;
+  google.protobuf.Timestamp UpdatedAt = 9;
+}
+
+message TrackList {
+  repeated TrackInfo Items = 1;
+  int32 Total = 2;
+}

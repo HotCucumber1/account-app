@@ -3,7 +3,7 @@ import {Link, NavLink, useNavigate} from 'react-router-dom'
 import {useAuth} from '../auth'
 import {useAdmin} from '../admin'
 import {errorMessage, useToast} from '../toast'
-import {FilmIcon, GroupsIcon, HomeIcon, LogoutIcon, RolesIcon, UsersIcon} from '../icons'
+import {CompassIcon, FilmIcon, GroupsIcon, HomeIcon, LogoutIcon, RolesIcon, UsersIcon} from '../icons'
 
 const nav = [
     {to: '/', label: 'Профиль', icon: HomeIcon, end: true},
@@ -11,6 +11,7 @@ const nav = [
     {to: '/roles', label: 'Роли и права', icon: RolesIcon},
     {to: '/users', label: 'Пользователи', icon: UsersIcon},
     {to: '/cinemareg', label: 'Кино', icon: FilmIcon},
+    {to: '/explorer', label: 'Исследователь', icon: CompassIcon},
     {to: '/product', label: 'Молодец!', icon: FilmIcon, href: true},
 ]
 

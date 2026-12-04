@@ -1,0 +1,64 @@
+kind: gateway/service/v1
+name: explorer
+weight: 100
+routes:
+  - pattern: '^/explorer/api/public/v1/tracks$'
+    rewrite:
+      old: '^/explorer/(.*)$'
+      new: '/$1'
+    target: explorer-service:8082
+    allowedMethods: [ GET, POST ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.explorer
+          action: access
+  - pattern: '^/explorer/api/public/v1/tracks/[^/]+$'
+    rewrite:
+      old: '^/explorer/(.*)$'
+      new: '/$1'
+    target: explorer-service:8082
+    allowedMethods: [ GET, PATCH ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.explorer
+          action: access
+  - pattern: '^/explorer/api/public/v1/tracks/[^/]+/points$'
+    rewrite:
+      old: '^/explorer/(.*)$'
+      new: '/$1'
+    target: explorer-service:8082
+    allowedMethods: [ GET, POST ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.explorer
+          action: access
+  - pattern: '^/explorer/api/public/v1/stats/(me|overview)$'
+    rewrite:
+      old: '^/explorer/(.*)$'
+      new: '/$1'
+    target: explorer-service:8082
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.explorer
+          action: access
+  - pattern: '^/explorer/api/public/v1/leaderboard$'
+    rewrite:
+      old: '^/explorer/(.*)$'
+      new: '/$1'
+    target: explorer-service:8082
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor
+      - id: access-interceptor
+        parameters:
+          resource: module.explorer
+          action: access

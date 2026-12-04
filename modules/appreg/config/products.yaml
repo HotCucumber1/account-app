@@ -9,3 +9,11 @@ products:
     access:
       resource: module.cinemareg
       actions: [ access ]
+  - id: explorer
+    name: Исследователь
+    description: Карта исследованного мира из мобильного трекера с лидербордом и статистикой
+    icon: cinemareg
+    entrypoint: /explorer/
+    access:
+      resource: module.explorer
+      actions: [ access ]

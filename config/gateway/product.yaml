@@ -60,3 +60,12 @@ routes:
     allowedMethods: [ GET ]
     interceptors:
       - id: auth-interceptor
+
+  - pattern: '^/explorer/?$'
+    rewrite:
+      old: '^/explorer/?$'
+      new: '/index.html'
+    target: product-frontend:80
+    allowedMethods: [ GET ]
+    interceptors:
+      - id: auth-interceptor

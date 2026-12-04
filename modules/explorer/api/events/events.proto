@@ -1,0 +1,31 @@
+syntax = "proto3";
+package explorerEvents;
+
+option go_package = "/.;explorerevents";
+
+import "google/protobuf/timestamp.proto";
+
+message TrackCreated {
+  string TrackID = 1;
+  string AccountID = 2;
+  google.protobuf.Timestamp StartedAt = 3;
+}
+
+message TrackCompleted {
+  string TrackID = 1;
+  string AccountID = 2;
+  google.protobuf.Timestamp EndedAt = 3;
+  double DistanceMeters = 4;
+  int32 PointCount = 5;
+}
+
+message PointsRecorded {
+  string TrackID = 1;
+  string AccountID = 2;
+  int32 Count = 3;
+}
+
+message CellsExplored {
+  string AccountID = 1;
+  int32 Count = 2;
+}

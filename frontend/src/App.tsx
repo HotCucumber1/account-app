@@ -5,6 +5,7 @@ import {api} from './api'
 import {Layout} from './components/Layout'
 import {ProtectedRoute} from './ProtectedRoute'
 import {CabinetPage} from './pages/CabinetPage'
+import {ExplorerPage} from './pages/ExplorerPage'
 import {GroupsPage} from './pages/GroupsPage'
 import {LoginPage} from './pages/LoginPage'
 import {MoviePage} from './pages/MoviePage'
@@ -32,6 +33,12 @@ const cinemaregAccess = (
     </>
 )
 
+const explorerAccess = (
+    <>
+        Раздел доступен пользователям с правом <code>module.explorer:access</code>.
+    </>
+)
+
 export function App() {
     return (
         <Routes>
@@ -55,6 +62,16 @@ export function App() {
                     <Layout>
                         <AccessRoute check={(token) => api.getCatalogStats(token)} description={cinemaregAccess}>
                             <MoviePage/>
+                        </AccessRoute>
+                    </Layout>,
+                )}
+            />
+            <Route
+                path="/explorer"
+                element={guarded(
+                    <Layout>
+                        <AccessRoute check={(token) => api.getExplorerOverview(token)} description={explorerAccess}>
+                            <ExplorerPage/>
                         </AccessRoute>
                     </Layout>,
                 )}
