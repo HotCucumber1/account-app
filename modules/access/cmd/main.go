@@ -9,9 +9,10 @@ import (
 	"github.com/kelseyhightower/envconfig"
 	"github.com/urfave/cli/v3"
 
-	"access/internal/access/config"
-
+	"github.com/distributed-programming-2026/lib/observability/loglevel"
 	"github.com/distributed-programming-2026/lib/runtime"
+
+	"access/internal/access/config"
 )
 
 const appID = "access"
@@ -61,10 +62,15 @@ func (a *application) command() *cli.Command {
 			if err != nil {
 				return ctx, err
 			}
-			a.logger = logging.New(logging.Config{
+			level, err := loglevel.Parse(a.conf.Observ.LogLevel)
+			if err != nil {
+				return ctx, err
+			}
+			base := logging.New(logging.Config{
 				AppID: appID,
-				Debug: c.Bool("debug") || a.conf.App.Debug,
+				Debug: c.Bool("debug") || level == slog.LevelDebug,
 			})
+			a.logger = loglevel.Wrap(base, level)
 			return ctx, nil
 		},
 		Commands: []*cli.Command{

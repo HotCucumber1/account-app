@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 	"uuid"
+
+	"github.com/distributed-programming-2026/lib/observability/loglevel"
 )
 
 type Env struct {
@@ -15,6 +17,7 @@ type Env struct {
 	Relay   Relay         `envconfig:"relay"`
 	Account AccountClient `envconfig:"account"`
 	Group   GroupClient   `envconfig:"group"`
+	Observ  Observability `envconfig:"observability"`
 
 	Seed Seed `envconfig:"seed"`
 }
@@ -22,6 +25,12 @@ type Env struct {
 type App struct {
 	Debug        bool          `envconfig:"debug"`
 	GraceTimeout time.Duration `envconfig:"grace_timeout" default:"30s"`
+}
+
+type Observability struct {
+	MetricsEnabled      bool          `envconfig:"metrics_enabled" default:"true"`
+	LogLevel            string        `envconfig:"log_level" default:"info"`
+	OutboxWatchInterval time.Duration `envconfig:"outbox_watch_interval" default:"10s"`
 }
 
 type GRPC struct {
@@ -76,6 +85,12 @@ type Seed struct {
 func (c Env) Validate() error {
 	if c.App.GraceTimeout <= 0 || c.AMQP.ConnectTimeout <= 0 || c.Relay.Interval <= 0 || c.Relay.PublishTimeout <= 0 || c.Relay.LockTimeout < 0 {
 		return errors.New("timeouts and relay interval must be positive; lock timeout must not be negative")
+	}
+	if c.Observ.OutboxWatchInterval <= 0 {
+		return errors.New("outbox watch interval must be positive")
+	}
+	if _, err := loglevel.Parse(c.Observ.LogLevel); err != nil {
+		return errors.New("log level must be one of debug, info, warn, error")
 	}
 	if c.MySQL.ConnectTimeout <= 0 || c.MySQL.ReadTimeout <= 0 || c.MySQL.WriteTimeout <= 0 || c.MySQL.ConnectionMaxLifeTime < 0 || c.MySQL.ConnectionMaxIdleTime < 0 {
 		return errors.New("MySQL timeouts must be positive; connection lifetimes must not be negative")

@@ -15,6 +15,7 @@ type Config struct {
 	Address           string
 	GraceTimeout      time.Duration
 	ReadHeaderTimeout time.Duration
+	Middlewares       []func(http.Handler) http.Handler
 }
 
 type RegisterFunc func(chi.Router) error
@@ -28,6 +29,12 @@ func NewServer(c Config, registers ...RegisterFunc) (*Server, error) {
 	}
 
 	router := chi.NewRouter()
+	for _, middleware := range c.Middlewares {
+		if middleware == nil {
+			return nil, errors.New("HTTP middleware must not be nil")
+		}
+		router.Use(middleware)
+	}
 	router.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})

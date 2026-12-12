@@ -8,10 +8,12 @@ import (
 	"github.com/distributed-programming-2026/go-sdk/pkg/event/outbox"
 	"github.com/distributed-programming-2026/go-sdk/pkg/logging"
 
+	"github.com/distributed-programming-2026/lib/observability/metrics"
+
 	"access/internal/access/config"
 )
 
-func runRelay(ctx context.Context, logger *slog.Logger, relay *outbox.Relay, conf config.Relay) error {
+func runRelay(ctx context.Context, logger *slog.Logger, relay *outbox.Relay, conf config.Relay, relayMetrics *metrics.OutboxRelayMetrics) error {
 	ticker := time.NewTicker(conf.Interval)
 	defer ticker.Stop()
 
@@ -21,8 +23,10 @@ func runRelay(ctx context.Context, logger *slog.Logger, relay *outbox.Relay, con
 		}
 
 		batchCtx, cancel := context.WithTimeout(ctx, conf.PublishTimeout)
+		started := time.Now()
 		_, err := relay.ProcessBatch(batchCtx)
 		cancel()
+		relayMetrics.ObserveBatch(err, time.Since(started))
 		if err != nil && ctx.Err() == nil {
 			logger.Error("outbox publication failed; will retry", logging.Error(err))
 		}

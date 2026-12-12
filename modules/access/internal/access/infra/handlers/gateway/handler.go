@@ -6,6 +6,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -29,14 +30,21 @@ type accessCheck struct {
 	action   string
 }
 
-func NewHandler(query appquery.AccessQueryService) api.InterceptorServer {
+const (
+	checkAllowed = "allowed"
+	checkDenied  = "denied"
+)
+
+func NewHandler(query appquery.AccessQueryService, checks *prometheus.CounterVec) api.InterceptorServer {
 	return &handler{
-		query: query,
+		query:  query,
+		checks: checks,
 	}
 }
 
 type handler struct {
-	query appquery.AccessQueryService
+	query  appquery.AccessQueryService
+	checks *prometheus.CounterVec
 	api.UnimplementedInterceptorServer
 }
 
@@ -50,6 +58,7 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 	}
 	accountID, ok := accountID(req.GetRequestHeaders().GetHeaders())
 	if !ok {
+		h.checks.WithLabelValues(checkDenied).Inc()
 		return immediate(http.StatusUnauthorized, `{"code":"unauthorized","message":"authenticated account required"}`), nil
 	}
 	allowed := false
@@ -64,8 +73,10 @@ func (h *handler) Intercept(ctx context.Context, req *api.InterceptRequest) (*ap
 		}
 	}
 	if !allowed {
+		h.checks.WithLabelValues(checkDenied).Inc()
 		return immediate(http.StatusForbidden, `{"code":"forbidden","message":"access denied"}`), nil
 	}
+	h.checks.WithLabelValues(checkAllowed).Inc()
 	return &api.InterceptResponse{Result: &api.InterceptResponse_ContinueResponse{
 		ContinueResponse: &api.ContinueResponse{},
 	}}, nil
