@@ -14,6 +14,13 @@ type Env struct {
 	Relay Relay `envconfig:"relay"`
 
 	Account AccountClient `envconfig:"account"`
+
+	Observ Observability `envconfig:"observability"`
+}
+
+type Observability struct {
+	MetricsEnabled      bool          `envconfig:"metrics_enabled" default:"true"`
+	OutboxWatchInterval time.Duration `envconfig:"outbox_watch_interval" default:"10s"`
 }
 
 type App struct {
@@ -76,6 +83,9 @@ func (c Env) Validate() error {
 	}
 	if c.Account.GRPCAddress == "" || c.Account.Timeout <= 0 {
 		return errors.New("account client must be configured")
+	}
+	if c.Observ.OutboxWatchInterval <= 0 {
+		return errors.New("outbox watch interval must be positive")
 	}
 	return nil
 }

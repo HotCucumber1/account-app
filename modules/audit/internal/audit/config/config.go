@@ -10,6 +10,12 @@ type Env struct {
 	HTTP  HTTP  `envconfig:"http"`
 	MySQL MySQL `envconfig:"mysql"`
 	AMQP  AMQP  `envconfig:"amqp"`
+
+	Observ Observability `envconfig:"observability"`
+}
+
+type Observability struct {
+	MetricsEnabled bool `envconfig:"metrics_enabled" default:"true"`
 }
 
 type App struct {

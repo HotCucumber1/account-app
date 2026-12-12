@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/logging"
+	"github.com/distributed-programming-2026/lib/common/grpcx"
 	"github.com/pkg/errors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -16,6 +17,16 @@ import (
 	appquery "explorer/internal/explorer/app/query"
 	"explorer/internal/explorer/domain"
 )
+
+func ErrorCodes() []grpcx.ErrorCode {
+	return []grpcx.ErrorCode{
+		{Err: domain.ErrTrackNotFound, Code: codes.NotFound},
+		{Err: domain.ErrPointNotFound, Code: codes.NotFound},
+		{Err: domain.ErrInvalidTrack, Code: codes.InvalidArgument},
+		{Err: domain.ErrInvalidPoint, Code: codes.InvalidArgument},
+		{Err: domain.ErrInvalidRequest, Code: codes.InvalidArgument},
+	}
+}
 
 func NewHandler(queryService appquery.ExplorerQueryService, logger *slog.Logger) explorerinternalapi.ExplorerServiceServer {
 	return &handler{

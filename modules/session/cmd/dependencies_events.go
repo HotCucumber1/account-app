@@ -14,7 +14,7 @@ import (
 	"session/internal/session/config"
 )
 
-func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connection amqp.Connection) (event.Dispatcher, *outbox.Relay, error) {
+func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connection amqp.Connection, obs *observability) (event.Dispatcher, *outbox.Relay, error) {
 	producer := connection.Producer(domainevent.DomainExchange(), nil, nil)
 	transport, err := eventamqp.NewDispatcher(producer)
 	if err != nil {
@@ -22,7 +22,7 @@ func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connectio
 	}
 
 	return outbox.Decorate(
-		event.ChainDispatcher(transport, event.DispatcherLogging(logger)),
+		event.ChainDispatcher(transport, obs.metrics.DispatcherMiddleware(), event.DispatcherLogging(logger)),
 		uow.NewLockableUnitOfWork(db.unit),
 		outbox.Config{
 			Transport:   "rabbitmq",

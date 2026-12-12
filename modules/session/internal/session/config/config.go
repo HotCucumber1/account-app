@@ -14,6 +14,13 @@ type Env struct {
 	AMQP   AMQP   `envconfig:"amqp"`
 	Relay  Relay  `envconfig:"relay"`
 	Policy Policy `envconfig:"policy"`
+
+	Observ Observability `envconfig:"observability"`
+}
+
+type Observability struct {
+	MetricsEnabled      bool          `envconfig:"metrics_enabled" default:"true"`
+	OutboxWatchInterval time.Duration `envconfig:"outbox_watch_interval" default:"10s"`
 }
 
 type App struct {
@@ -79,6 +86,9 @@ func (c Env) Validate() error {
 	}
 	if c.Policy.TTL <= 0 {
 		return errors.New("session TTL must be positive")
+	}
+	if c.Observ.OutboxWatchInterval <= 0 {
+		return errors.New("outbox watch interval must be positive")
 	}
 	return nil
 }

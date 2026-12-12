@@ -19,6 +19,13 @@ type Env struct {
 	Password Password      `envconfig:"password"`
 
 	Registration Registration `envconfig:"registration"`
+
+	Observ Observability `envconfig:"observability"`
+}
+
+type Observability struct {
+	MetricsEnabled      bool          `envconfig:"metrics_enabled" default:"true"`
+	OutboxWatchInterval time.Duration `envconfig:"outbox_watch_interval" default:"10s"`
 }
 
 type App struct {
@@ -111,6 +118,9 @@ func (c Env) Validate() error {
 	}
 	if c.Token.AccessTTL <= 0 || c.Password.BcryptCost <= 0 {
 		return errors.New("token and password settings must be positive")
+	}
+	if c.Observ.OutboxWatchInterval <= 0 {
+		return errors.New("outbox watch interval must be positive")
 	}
 	return nil
 }

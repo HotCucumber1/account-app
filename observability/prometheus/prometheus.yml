@@ -15,6 +15,74 @@ scrape_configs:
     static_configs:
       - targets: ["access-message-handler:8082"]
 
+  - job_name: account
+    static_configs:
+      - targets: ["account-service:8082"]
+
+  - job_name: appreg
+    static_configs:
+      - targets: ["appreg-service:8082"]
+
+  - job_name: audit
+    static_configs:
+      - targets: ["audit:8082"]
+
+  - job_name: auth
+    static_configs:
+      - targets: ["auth-service:8082"]
+
+  - job_name: cinemareg
+    static_configs:
+      - targets: ["cinemareg-service:8082"]
+
+  - job_name: cinemareg-message-handler
+    static_configs:
+      - targets: ["cinemareg-message-handler:8082"]
+
+  - job_name: explorer
+    static_configs:
+      - targets: ["explorer-service:8082"]
+
+  - job_name: explorer-message-handler
+    static_configs:
+      - targets: ["explorer-message-handler:8082"]
+
+  - job_name: group
+    static_configs:
+      - targets: ["group-service:8082"]
+
+  - job_name: group-message-handler
+    static_configs:
+      - targets: ["group-message-handler:8082"]
+
+  - job_name: notification
+    static_configs:
+      - targets: ["notification-service:8082"]
+
+  - job_name: notification-message-handler
+    static_configs:
+      - targets: ["notification-message-handler:8082"]
+
+  - job_name: proebot
+    static_configs:
+      - targets: ["proebot-service:8082"]
+
+  - job_name: proebot-message-handler
+    static_configs:
+      - targets: ["proebot-message-handler:8082"]
+
+  - job_name: session
+    static_configs:
+      - targets: ["session-service:8082"]
+
+  - job_name: storage
+    static_configs:
+      - targets: ["storage-service:8082"]
+
+  - job_name: storage-message-handler
+    static_configs:
+      - targets: ["storage-message-handler:8082"]
+
   - job_name: mysql
     static_configs:
       - targets: ["mysqld-exporter:9104"]

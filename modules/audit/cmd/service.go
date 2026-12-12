@@ -8,6 +8,7 @@ import (
 	"github.com/distributed-programming-2026/go-sdk/pkg/amqp"
 	"github.com/urfave/cli/v3"
 
+	"github.com/distributed-programming-2026/lib/observability/metrics"
 	"github.com/distributed-programming-2026/lib/runtime/http"
 
 	domainevent "github.com/distributed-programming-2026/lib/event"
@@ -30,10 +31,15 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, db.connector.Close())
+		err = errors.Join(err, db.Close())
 	}()
 
-	handler, err := newMessageHandler(logger, conf, db)
+	obs := newObservability(appID)
+	if conf.Observ.MetricsEnabled {
+		obs.metrics.MustRegister(metrics.NewDBPoolCollector(db.db))
+	}
+
+	handler, err := newMessageHandler(logger, conf, db, obs)
 	if err != nil {
 		return err
 	}
@@ -72,7 +78,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 	server, err := http.NewServer(http.Config{
 		Address:      conf.HTTP.Address,
 		GraceTimeout: conf.App.GraceTimeout,
-	})
+	}, obs.metrics.RegisterEndpoint())
 	if err != nil {
 		return err
 	}

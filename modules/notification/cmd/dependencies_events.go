@@ -12,7 +12,7 @@ import (
 	eventhandler "notification/internal/notification/infra/handlers/events"
 )
 
-func newMessageHandler(logger *slog.Logger, conf config.Env, db *database, s *services) (amqp.Handler, error) {
+func newMessageHandler(logger *slog.Logger, conf config.Env, db *database, s *services, obs *observability) (amqp.Handler, error) {
 	handler, _, err := inbox.Decorate(eventhandler.NewHandler(s.service, s.accounts), db.unit, inbox.Config{
 		Consumer: conf.AMQP.Queue,
 	})
@@ -20,5 +20,5 @@ func newMessageHandler(logger *slog.Logger, conf config.Env, db *database, s *se
 		return nil, err
 	}
 
-	return eventamqp.NewHandler(event.ChainHandler(handler, event.HandlerLogging(logger)))
+	return eventamqp.NewHandler(event.ChainHandler(handler, obs.metrics.HandlerMiddleware(), event.HandlerLogging(logger)))
 }

@@ -29,15 +29,17 @@ func messageHandler(ctx context.Context, logger *slog.Logger, conf config.Env) (
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, db.connector.Close())
+		err = errors.Join(err, db.Close())
 	}()
+
+	obs := newObservability(appID + "-message-handler")
 
 	connection := newConnection(logger, conf)
 	defer func() {
 		err = errors.Join(err, connection.Stop())
 	}()
 
-	dispatcher, _, err := newDispatcher(logger, conf, db, connection)
+	dispatcher, _, err := newDispatcher(logger, conf, db, connection, obs)
 	if err != nil {
 		return err
 	}
@@ -49,7 +51,7 @@ func messageHandler(ctx context.Context, logger *slog.Logger, conf config.Env) (
 		err = errors.Join(err, conns.Close())
 	}()
 
-	handler, err := newMessageHandler(logger, conf, db, s)
+	handler, err := newMessageHandler(logger, conf, db, s, obs)
 	if err != nil {
 		return err
 	}
@@ -83,7 +85,7 @@ func messageHandler(ctx context.Context, logger *slog.Logger, conf config.Env) (
 	server, err := http.NewServer(http.Config{
 		Address:      conf.HTTP.Address,
 		GraceTimeout: conf.App.GraceTimeout,
-	})
+	}, obs.metrics.RegisterEndpoint())
 	if err != nil {
 		return err
 	}

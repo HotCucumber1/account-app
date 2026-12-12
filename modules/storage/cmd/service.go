@@ -8,6 +8,8 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/distributed-programming-2026/lib/observability/metrics"
+
 	"storage/internal/storage/config"
 )
 
@@ -26,15 +28,20 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, db.connector.Close())
+		err = errors.Join(err, db.Close())
 	}()
+
+	obs := newObservability(appID)
+	if conf.Observ.MetricsEnabled {
+		obs.metrics.MustRegister(metrics.NewDBPoolCollector(db.db))
+	}
 
 	connection := newConnection(logger, conf)
 	defer func() {
 		err = errors.Join(err, connection.Stop())
 	}()
 
-	_, relay, err := newDispatcher(logger, conf, db, connection)
+	_, relay, err := newDispatcher(logger, conf, db, connection, obs)
 	if err != nil {
 		return err
 	}
@@ -44,17 +51,24 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return err
 	}
 
-	httpServer, err := newHTTPServer(conf)
+	httpServer, err := newHTTPServer(conf, obs)
 	if err != nil {
 		return err
 	}
 
-	grpcServer, err := newGRPCServer(logger, conf)
+	grpcServer, err := newGRPCServer(logger, conf, obs)
 	if err != nil {
 		return err
 	}
 
 	errGroup, egCtx := errgroup.WithContext(ctx)
+	if conf.Observ.MetricsEnabled {
+		watcher := metrics.NewOutboxWatcher(obs.metrics.Registry(), db.db, conf.Observ.OutboxWatchInterval, logger)
+		errGroup.Go(func() error {
+			watcher.Run(egCtx)
+			return nil
+		})
+	}
 	errGroup.Go(func() error {
 		return httpServer.Serve(egCtx)
 	})
@@ -62,7 +76,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return grpcServer.Serve(egCtx)
 	})
 	errGroup.Go(func() error {
-		return runRelay(egCtx, logger, relay, conf.Relay)
+		return runRelay(egCtx, logger, relay, conf.Relay, obs.relay)
 	})
 	return errGroup.Wait()
 }

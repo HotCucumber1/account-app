@@ -13,6 +13,12 @@ type Env struct {
 	AMQP    AMQP    `envconfig:"amqp"`
 	SMTP    SMTP    `envconfig:"smtp"`
 	Account Account `envconfig:"account"`
+
+	Observ Observability `envconfig:"observability"`
+}
+
+type Observability struct {
+	MetricsEnabled bool `envconfig:"metrics_enabled" default:"true"`
 }
 
 type App struct {

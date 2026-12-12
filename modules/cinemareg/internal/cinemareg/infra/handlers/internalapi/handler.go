@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/logging"
+	"github.com/distributed-programming-2026/lib/common/grpcx"
 	"github.com/pkg/errors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -17,6 +18,12 @@ import (
 	appquery "cinemareg/internal/cinemareg/app/query"
 	"cinemareg/internal/cinemareg/domain"
 )
+
+func ErrorCodes() []grpcx.ErrorCode {
+	return []grpcx.ErrorCode{
+		{Err: domain.ErrMovieNotFound, Code: codes.NotFound},
+	}
+}
 
 func NewHandler(queryService appquery.MovieQueryService, logger *slog.Logger) cinemareginternalapi.CinemaregServiceServer {
 	return &handler{

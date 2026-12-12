@@ -6,10 +6,11 @@ import (
 )
 
 type Env struct {
-	App      App      `envconfig:"app"`
-	GRPC     GRPC     `envconfig:"grpc"`
-	HTTP     HTTP     `envconfig:"http"`
-	Registry Registry `envconfig:"registry"`
+	App      App           `envconfig:"app"`
+	GRPC     GRPC          `envconfig:"grpc"`
+	HTTP     HTTP          `envconfig:"http"`
+	Registry Registry      `envconfig:"registry"`
+	Observ   Observability `envconfig:"observability"`
 }
 
 type App struct {
@@ -27,6 +28,10 @@ type HTTP struct {
 
 type Registry struct {
 	Path string `envconfig:"path" default:"config/products.yaml"`
+}
+
+type Observability struct {
+	MetricsEnabled bool `envconfig:"metrics_enabled" default:"true"`
 }
 
 func (c Env) Validate() error {

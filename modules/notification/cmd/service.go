@@ -8,6 +8,8 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/distributed-programming-2026/lib/observability/metrics"
+
 	"notification/internal/notification/config"
 )
 
@@ -26,8 +28,13 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, db.connector.Close())
+		err = errors.Join(err, db.Close())
 	}()
+
+	obs := newObservability(appID)
+	if conf.Observ.MetricsEnabled {
+		obs.metrics.MustRegister(metrics.NewDBPoolCollector(db.db))
+	}
 
 	s, conns, err := newServices(conf, db)
 	if err != nil {
@@ -37,12 +44,12 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 		err = errors.Join(err, conns.Close())
 	}()
 
-	httpServer, err := newHTTPServer(logger, conf, s.service)
+	httpServer, err := newHTTPServer(logger, conf, obs, s.service)
 	if err != nil {
 		return err
 	}
 
-	grpcServer, err := newGRPCServer(logger, conf, s.service)
+	grpcServer, err := newGRPCServer(logger, conf, obs, s.service)
 	if err != nil {
 		return err
 	}

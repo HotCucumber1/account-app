@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 
 	"github.com/distributed-programming-2026/go-sdk/pkg/mysql"
 	mysqldriver "github.com/go-sql-driver/mysql"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/distributed-programming-2026/lib/common/uowx"
 
@@ -14,9 +16,9 @@ import (
 )
 
 type database struct {
-	connector mysql.Connector
-	client    mysql.TransactionalClient
-	unit      uowx.Unit
+	db     *sql.DB
+	client mysql.TransactionalClient
+	unit   uowx.Unit
 }
 
 func openDatabase(ctx context.Context, logger *slog.Logger, conf config.Env) (_ *database, err error) {
@@ -34,30 +36,42 @@ func openDatabase(ctx context.Context, logger *slog.Logger, conf config.Env) (_ 
 		"charset": "utf8mb4",
 	}
 
-	connector := mysql.NewConnector()
-	err = connector.Open(dsn.FormatDSN(), mysql.Config{
-		MaxConnections:        conf.MySQL.MaxConnections,
-		ConnectionMaxLifeTime: conf.MySQL.ConnectionMaxLifeTime,
-		ConnectionMaxIdleTime: conf.MySQL.ConnectionMaxIdleTime,
-	})
+	parsed, err := mysqldriver.ParseDSN(dsn.FormatDSN())
 	if err != nil {
 		return nil, err
 	}
+	connector, err := mysqldriver.NewConnector(parsed)
+	if err != nil {
+		return nil, err
+	}
+	db := sql.OpenDB(connector)
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, connector.Close())
+			err = errors.Join(err, db.Close())
 		}
 	}()
+	db.SetMaxOpenConns(conf.MySQL.MaxConnections)
+	db.SetConnMaxLifetime(conf.MySQL.ConnectionMaxLifeTime)
+	db.SetConnMaxIdleTime(conf.MySQL.ConnectionMaxIdleTime)
 
-	client := connector.TransactionalClient()
+	err = db.PingContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	client := mysql.NewTransactionalClientFromSQLx(sqlx.NewDb(db, "mysql"))
 	err = migrateDatabase(ctx, logger, client)
 	if err != nil {
 		return nil, err
 	}
 
 	return &database{
-		connector: connector,
-		client:    client,
-		unit:      uowx.NewUnit(mysql.NewConnectionPool(client)),
+		db:     db,
+		client: client,
+		unit:   uowx.NewUnit(mysql.NewConnectionPool(client)),
 	}, nil
+}
+
+func (d *database) Close() error {
+	return d.db.Close()
 }

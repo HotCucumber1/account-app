@@ -30,12 +30,14 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 
 	queryService := appquery.NewProductQueryService(registry)
 
-	httpServer, err := newHTTPServer(logger, conf, queryService)
+	obs := newObservability(appID)
+
+	httpServer, err := newHTTPServer(logger, conf, queryService, obs)
 	if err != nil {
 		return err
 	}
 
-	grpcServer, err := newGRPCServer(logger, conf, queryService)
+	grpcServer, err := newGRPCServer(logger, conf, queryService, obs)
 	if err != nil {
 		return err
 	}

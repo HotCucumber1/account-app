@@ -16,7 +16,7 @@ import (
 	eventhandler "cinemareg/internal/cinemareg/infra/handlers/events"
 )
 
-func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connection amqp.Connection) (event.Dispatcher, *outbox.Relay, error) {
+func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connection amqp.Connection, obs *observability) (event.Dispatcher, *outbox.Relay, error) {
 	producer := connection.Producer(domainevent.DomainExchange(), eventQueue(conf), eventBinding(conf))
 	transport, err := eventamqp.NewDispatcher(producer)
 	if err != nil {
@@ -24,7 +24,7 @@ func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connectio
 	}
 
 	return outbox.Decorate(
-		event.ChainDispatcher(transport, event.DispatcherLogging(logger)),
+		event.ChainDispatcher(transport, obs.metrics.DispatcherMiddleware(), event.DispatcherLogging(logger)),
 		uow.NewLockableUnitOfWork(db.unit),
 		outbox.Config{
 			Transport:   "rabbitmq",
@@ -34,7 +34,7 @@ func newDispatcher(logger *slog.Logger, conf config.Env, db *database, connectio
 	)
 }
 
-func newMessageHandler(logger *slog.Logger, conf config.Env, db *database) (amqp.Handler, error) {
+func newMessageHandler(logger *slog.Logger, conf config.Env, db *database, obs *observability) (amqp.Handler, error) {
 	handler, _, err := inbox.Decorate(eventhandler.NewHandler(logger), db.unit, inbox.Config{
 		Consumer: conf.AMQP.Queue,
 	})
@@ -42,5 +42,5 @@ func newMessageHandler(logger *slog.Logger, conf config.Env, db *database) (amqp
 		return nil, err
 	}
 
-	return eventamqp.NewHandler(event.ChainHandler(handler, event.HandlerLogging(logger)))
+	return eventamqp.NewHandler(event.ChainHandler(handler, obs.metrics.HandlerMiddleware(), event.HandlerLogging(logger)))
 }

@@ -13,6 +13,13 @@ type Env struct {
 	MySQL MySQL `envconfig:"mysql"`
 	AMQP  AMQP  `envconfig:"amqp"`
 	Relay Relay `envconfig:"relay"`
+
+	Observ Observability `envconfig:"observability"`
+}
+
+type Observability struct {
+	MetricsEnabled      bool          `envconfig:"metrics_enabled" default:"true"`
+	OutboxWatchInterval time.Duration `envconfig:"outbox_watch_interval" default:"10s"`
 }
 
 type App struct {
@@ -71,6 +78,9 @@ func (c Env) Validate() error {
 	}
 	if c.Relay.Interval <= 0 || c.Relay.PublishTimeout <= 0 || c.Relay.LockTimeout < 0 || c.Relay.BatchSize <= 0 {
 		return errors.New("relay settings must be positive")
+	}
+	if c.Observ.OutboxWatchInterval <= 0 {
+		return errors.New("outbox watch interval must be positive")
 	}
 	return nil
 }
