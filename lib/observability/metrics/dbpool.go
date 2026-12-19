@@ -17,32 +17,33 @@ type DBPoolCollector struct {
 	waitDuration   *prometheus.Desc
 }
 
-func NewDBPoolCollector(db *sql.DB) *DBPoolCollector {
+func NewDBPoolCollector(service string, db *sql.DB) *DBPoolCollector {
+	constLabels := prometheus.Labels{serviceLabel: service}
 	return &DBPoolCollector{
 		db: db,
 		maxConnections: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, dbPoolSubsystem, "max_connections"),
-			"Maximum number of open database connections", nil, nil,
+			"Maximum number of open database connections", nil, constLabels,
 		),
 		open: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, dbPoolSubsystem, "open_connections"),
-			"Currently open database connections", nil, nil,
+			"Currently open database connections", nil, constLabels,
 		),
 		inUse: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, dbPoolSubsystem, "in_use_connections"),
-			"Currently in use database connections", nil, nil,
+			"Currently in use database connections", nil, constLabels,
 		),
 		idle: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, dbPoolSubsystem, "idle_connections"),
-			"Currently idle database connections", nil, nil,
+			"Currently idle database connections", nil, constLabels,
 		),
 		waitsTotal: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, dbPoolSubsystem, "waits_total"),
-			"Total number of waits for a free connection", nil, nil,
+			"Total number of waits for a free connection", nil, constLabels,
 		),
 		waitDuration: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, dbPoolSubsystem, "wait_duration_seconds_total"),
-			"Total time blocked waiting for a free connection", nil, nil,
+			"Total time blocked waiting for a free connection", nil, constLabels,
 		),
 	}
 }

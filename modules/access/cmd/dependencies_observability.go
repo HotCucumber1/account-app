@@ -16,7 +16,7 @@ func newObservability(service string) *observability {
 	m := metrics.New(service)
 	return &observability{
 		metrics: m,
-		relay:   metrics.NewOutboxRelayMetrics(m.Registry()),
+		relay:   metrics.NewOutboxRelayMetrics(m.Registry(), service),
 		checks:  m.NewCounterVec("access_checks_total", "Access checks performed", "result"),
 	}
 }

@@ -22,6 +22,10 @@ const (
 	serviceLabel = "service"
 )
 
+// TODO succes rate
+// сделать так, чтобы не было графиков no data
+// алертики
+
 type Metrics struct {
 	registry *prometheus.Registry
 	service  string

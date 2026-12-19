@@ -36,7 +36,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 
 	obs := newObservability(appID)
 	if conf.Observ.MetricsEnabled {
-		obs.metrics.MustRegister(metrics.NewDBPoolCollector(db.db))
+		obs.metrics.MustRegister(metrics.NewDBPoolCollector(appID, db.db))
 	}
 
 	handler, err := newMessageHandler(logger, conf, db, obs)

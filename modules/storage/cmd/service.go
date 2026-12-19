@@ -33,7 +33,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 
 	obs := newObservability(appID)
 	if conf.Observ.MetricsEnabled {
-		obs.metrics.MustRegister(metrics.NewDBPoolCollector(db.db))
+		obs.metrics.MustRegister(metrics.NewDBPoolCollector(appID, db.db))
 	}
 
 	connection := newConnection(logger, conf)
@@ -63,7 +63,7 @@ func service(ctx context.Context, logger *slog.Logger, conf config.Env) (err err
 
 	errGroup, egCtx := errgroup.WithContext(ctx)
 	if conf.Observ.MetricsEnabled {
-		watcher := metrics.NewOutboxWatcher(obs.metrics.Registry(), db.db, conf.Observ.OutboxWatchInterval, logger)
+		watcher := metrics.NewOutboxWatcher(obs.metrics.Registry(), db.db, conf.Observ.OutboxWatchInterval, logger, appID)
 		errGroup.Go(func() error {
 			watcher.Run(egCtx)
 			return nil

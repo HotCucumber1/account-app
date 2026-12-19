@@ -15,7 +15,7 @@ func TestDBPoolCollectorExposesStats(t *testing.T) {
 	defer db.Close()
 
 	registry := prometheus.NewRegistry()
-	registry.MustRegister(NewDBPoolCollector(db))
+	registry.MustRegister(NewDBPoolCollector("account", db))
 
 	families, err := registry.Gather()
 	require.NoError(t, err)

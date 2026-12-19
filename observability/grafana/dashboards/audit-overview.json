@@ -136,7 +136,7 @@
       },
       "targets": [
         {
-          "expr": "rabbitmq_queue_messages{queue=~\".*dead\"}",
+          "expr": "rabbitmq_queue_messages{queue=~\".*dead\"} or vector(0)",
           "legendFormat": "{{queue}}"
         }
       ],

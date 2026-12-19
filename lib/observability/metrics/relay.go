@@ -11,18 +11,21 @@ type OutboxRelayMetrics struct {
 	duration prometheus.Histogram
 }
 
-func NewOutboxRelayMetrics(registry *prometheus.Registry) *OutboxRelayMetrics {
+func NewOutboxRelayMetrics(registry *prometheus.Registry, service string) *OutboxRelayMetrics {
+	constLabels := prometheus.Labels{serviceLabel: service}
 	relay := &OutboxRelayMetrics{
 		batches: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Namespace: namespace,
-			Name:      "outbox_relay_batches_total",
-			Help:      "Outbox relay batches processed",
+			Namespace:   namespace,
+			Name:        "outbox_relay_batches_total",
+			Help:        "Outbox relay batches processed",
+			ConstLabels: constLabels,
 		}, []string{"outcome"}),
 		duration: prometheus.NewHistogram(prometheus.HistogramOpts{
-			Namespace: namespace,
-			Name:      "outbox_relay_batch_duration_seconds",
-			Help:      "Outbox relay batch processing duration",
-			Buckets:   []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
+			Namespace:   namespace,
+			Name:        "outbox_relay_batch_duration_seconds",
+			Help:        "Outbox relay batch processing duration",
+			Buckets:     []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
+			ConstLabels: constLabels,
 		}),
 	}
 	registry.MustRegister(relay.batches, relay.duration)

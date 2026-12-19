@@ -20,20 +20,23 @@ type OutboxWatcher struct {
 	oldestAge prometheus.Gauge
 }
 
-func NewOutboxWatcher(registry *prometheus.Registry, db *sql.DB, interval time.Duration, logger *slog.Logger) *OutboxWatcher {
+func NewOutboxWatcher(registry *prometheus.Registry, db *sql.DB, interval time.Duration, logger *slog.Logger, service string) *OutboxWatcher {
+	constLabels := prometheus.Labels{serviceLabel: service}
 	watcher := &OutboxWatcher{
 		db:       db,
 		interval: interval,
 		logger:   logger.With(logging.Target("outbox.watcher")),
 		pending: prometheus.NewGauge(prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "outbox_pending_events",
-			Help:      "Number of unpublished outbox events",
+			Namespace:   namespace,
+			Name:        "outbox_pending_events",
+			Help:        "Number of unpublished outbox events",
+			ConstLabels: constLabels,
 		}),
 		oldestAge: prometheus.NewGauge(prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "outbox_oldest_pending_age_seconds",
-			Help:      "Age of the oldest unpublished outbox event",
+			Namespace:   namespace,
+			Name:        "outbox_oldest_pending_age_seconds",
+			Help:        "Age of the oldest unpublished outbox event",
+			ConstLabels: constLabels,
 		}),
 	}
 	registry.MustRegister(watcher.pending, watcher.oldestAge)
