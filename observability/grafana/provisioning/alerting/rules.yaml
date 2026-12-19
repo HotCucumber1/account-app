@@ -1,0 +1,267 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: platform-alerts
+    folder: Platform
+    interval: 1m
+    rules:
+      - uid: platform-service-down
+        title: ServiceDown
+        for: 2m
+        condition: C
+        noDataState: OK
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Service {{ $labels.job }} is down (up == 0)'
+          description: 'Prometheus cannot scrape {{ $labels.job }} for more than 2 minutes.'
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 'up{job=~".+"}'
+              instant: true
+              intervalMs: 1000
+              legendFormat: '{{ $labels.job }}'
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.5]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+
+      - uid: platform-success-rate-low
+        title: ServiceSuccessRateLow
+        for: 5m
+        condition: C
+        noDataState: OK
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Service {{ $labels.service }} success rate is below 95%'
+          description: 'HTTP and gRPC success rate of {{ $labels.service }} has been below 95% for 5 minutes.'
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: '((sum by (service) (rate(app_http_requests_total{outcome!="server_error"}[5m])) + sum by (service) (rate(app_grpc_requests_total{outcome!="error"}[5m]))) / clamp_min(sum by (service) (rate(app_http_requests_total[5m])) + sum by (service) (rate(app_grpc_requests_total[5m])), 0.001)) * ((sum by (service) (rate(app_http_requests_total[5m])) + sum by (service) (rate(app_grpc_requests_total[5m]))) > bool 0) + ((sum by (service) (rate(app_http_requests_total[5m])) + sum by (service) (rate(app_grpc_requests_total[5m]))) <= bool 0)'
+              instant: true
+              intervalMs: 1000
+              legendFormat: '{{ $labels.service }}'
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.95]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+
+      - uid: platform-dlq-has-messages
+        title: DLQHasMessages
+        for: 5m
+        condition: C
+        noDataState: OK
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Dead letter queue {{ $labels.queue }} has {{ $value }} messages'
+          description: 'Messages have been sitting in dead letter queue {{ $labels.queue }} for more than 5 minutes.'
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 'rabbitmq_queue_messages{queue=~".*dead"} or vector(0)'
+              instant: true
+              intervalMs: 1000
+              legendFormat: '{{ $labels.queue }}'
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.5]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+
+      - uid: platform-outbox-backlog
+        title: OutboxBacklog
+        for: 5m
+        condition: C
+        noDataState: OK
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Outbox backlog in {{ $labels.service }}: oldest pending event is {{ $value }}s old'
+          description: 'The oldest unpublished outbox event in {{ $labels.service }} is older than 2 minutes; the relay is falling behind.'
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 'app_outbox_oldest_pending_age_seconds'
+              instant: true
+              intervalMs: 1000
+              legendFormat: '{{ $labels.service }}'
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [120]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+
+      - uid: platform-relay-failing
+        title: RelayFailing
+        for: 5m
+        condition: C
+        noDataState: OK
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Outbox relay in {{ $labels.service }} is failing'
+          description: 'The outbox relay of {{ $labels.service }} keeps failing to publish batches to RabbitMQ.'
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 'sum by (service) (rate(app_outbox_relay_batches_total{outcome="error"}[10m])) or vector(0)'
+              instant: true
+              intervalMs: 1000
+              legendFormat: '{{ $labels.service }}'
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
